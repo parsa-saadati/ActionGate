@@ -1,6 +1,8 @@
 # ActionGate
 
-[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Sustained load](docs/SUSTAINED.md) · [Burst](docs/BURST.md)
+**Preview 2.0.0-alpha.1** · [Previous version](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0) · [Upgrade guide](docs/v2/OPERATIONS.md)
+
+[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Sustained load](docs/v2/OPERATIONS.md) · [Burst](docs/BURST.md)
 
 A refund succeeds, then the connection drops. The agent sees a timeout. A second attempt with a new key could pay the customer twice.
 
@@ -19,32 +21,33 @@ https://github.com/user-attachments/assets/4714e43e-af8a-4d59-85b5-a660e79892f2
 | 01:35 | Follow 5,000 signed requests through the queue |
 | 02:01 | Connect a fulfillment service |
 
-## Can ActionGate sustain 5,000 requests per second?
+## What can v2 sustain on one machine?
 
-**The local stack handled 600 requests/s for one minute without rejecting a request. At 5,000/s it overloaded.** With four API processes and four worker containers, the client sent 300,000 signed requests over 60 seconds. The gateway accepted 55,540 and returned 244,460 retryable HTTP 503 responses. Every accepted action completed exactly once in the simulator.
+**In a 60-second run at 1,900 requests/s, all 114,000 requests received HTTP 202.** This measurement preceded the last outbox update. The simulator completed 113,519 refunds near the end of traffic and all 114,000 by the next sample. Every receipt matched its stored action and amount. The final count was 114,000 successful attempts and 342,000 audit events.
 
-| Offered rate | Sent | HTTP 202 | HTTP 503 | Completed at ~60 s | Receipt p95 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 400/s | 24,000 | 24,000 | 0 | 23,911 | 115 ms |
-| 500/s | 30,000 | 30,000 | 0 | 29,894 | 156 ms |
-| 600/s | 36,000 | 36,000 | 0 | 35,705 | 290 ms |
-| 5,000/s · 4 API, 4 workers | 300,000 | 55,540 | 244,460 | 26,025 | 1,612 ms |
-| 5,000/s · 2 API, 6 workers | 300,000 | 35,074 | 264,926 | 34,575 | 1,151 ms |
+After the final event relay change, the three-minute 1,400/s trial met all criteria. It sent 252,000 of 252,000 scheduled requests and completed 251,717 operations near the deadline. All 252,000 actions reconciled by 181 seconds. The peak sampled notification backlog fell from [275,691 in the first run](docs/v2/results/v2long1400.json) to 730 in the repeated test. Receipt p95 rose from 125 to 195 ms. The three-minute 1,800/s trial missed 37,979 sends and had 21,003 unfinished operations at the deadline. A zero in the 503 column alone does not establish capacity.
 
-![Stored actions and completed operations during overload and recovery](docs/sustained/queue.svg)
+**5,000/s still overloads this machine.** With identical service counts and limits, completed operations during the minute rose from 734/s on v1 to 1,434/s on v2. The final four-process run completed 1,867/s under overload. All 113,125 accepted actions finished, and 186,875 requests received retryable 503s. Processing rejected traffic also takes resources.
 
-At 600/s, two API processes and six workers completed all 36,000 operations by the next sample at 61 seconds. Under the full 5,000/s load that same configuration completed 576 operations/s during the minute. It rejected more submissions and left only 179 unfinished at the end of traffic. The chart shows the four-worker run.
+| Offered /s | Seconds | Missed | HTTP 202 | HTTP 503 | Completed near cutoff | Receipt p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1,400 · v2, revised relay](docs/v2/results/v2relay1400.json) | 180 | 0 | 252,000 | 0 | 251,717 | 195 |
+| [1,800 · v2, 128 MiB cache](docs/v2/results/v2long1800.json) | 180 | 37,979 | 286,021 | 0 | 264,845 | 730 |
+| [1,900 · v2](docs/v2/results/v2final1900.json) | 60 | 0 | 114,000 | 0 | 113,519 | 175 |
+| [5,000 · v1 baseline](docs/v2/results/v2base.json) | 60 | 0 | 44,546 | 255,454 | 44,098 | 740 |
+| [5,000 · v2 matched settings](docs/v2/results/v2final5000.json) | 60 | 0 | 86,451 | 213,549 | 86,035 | 463 |
+| [5,000 · v2 tuned](docs/v2/results/v2tuned5000.json) | 60 | 0 | 99,756 | 200,244 | 99,233 | 681 |
+| [5,000 · v2, 4 API](docs/v2/results/v2relay5000.json) | 60 | 0 | 113,125 | 186,875 | 112,130 | 698 |
 
-The original worker could scan thousands of jobs to claim one. An index on unfinished work, grouped transactions and batched Redis checks helped raise the observed completion rate under overload from **64 to 433 operations/s**. The baseline client ran out of free connections. With bounded admission, the optimized run sent the full workload. The queue still grew by roughly 29,000 unfinished operations during the minute and cleared about 47 seconds later.
+![Completed operations at 5,000/s and the unfinished queue at 1,900/s](docs/v2/capacity.svg)
 
-```sh
-uv run --project gateway --locked python -m scripts.sustained --rate 600 --connections 512 --processes 2 --replicas 6
-uv run --project gateway --locked python -m scripts.sustained --rate 5000 --drain 180
-```
+The load generator, local HTTP simulator, PostgreSQL, Redis and application shared one i7-11700 host. Every sustained request used a unique key. Accepted requests were counted only after commit. The matched runs used two API processes and six workers. The chart compares those runs with the three-process profile. The tests cover short windows on a clean database. The 30-minute target remains unverified.
 
-[Read the methodology, service settings, query plans and raw samples](docs/SUSTAINED.md). These are separate Docker runs with tuned settings and a local simulator. The test saves JSON and exits nonzero when the target is missed.
+[Reproduce these runs and review migration trade-offs](docs/v2/OPERATIONS.md) · [Test history in Persian](docs/v2/RESULTS.fa.md) · [Original v1 measurements](docs/SUSTAINED.md)
 
 ## What happens when 5,000 requests arrive together?
+
+In the [v2 duplicate test](docs/v2/results/v2dupes.json), the client sent 5,000 requests in 94 ms. The 4,000 unique keys produced 4,000 simulator operations. Of the 1,000 repeats, 991 received a stored response and nine saw an operation in progress. The queue drained in 5.54 seconds.
 
 In the earlier burst experiment shown in the video, we opened 5,000 connections in Docker and wrote all signed requests in **87 ms**. The first run returned 313 HTTP 503s. After grouping database writes with the same worker count, all 5,000 requests received receipts. The simulator recorded one operation per unique key.
 
@@ -64,10 +67,12 @@ uv run --locked --project gateway python -m scripts.burst
 
 ## Run locally
 
+Use a separate Compose project for the preview. If v1 is still running, [change the ports and origin](docs/v2/OPERATIONS.md#running-alongside-v1) before starting v2. The commands below assume the default ports are available.
+
 From the repository root with Docker Compose v2 installed, run
 
 ```sh
-docker compose up --build --wait
+docker compose -p actiongate-v2 up --build --wait
 ```
 
 Open the [console](http://127.0.0.1:18080/) or [interactive API docs](http://127.0.0.1:18080/docs). Use the exact loopback address so the browser origin matches the configured value. The console supports English and Persian. Each new visitor session has separate actions, rules, quotas and circuit state.
@@ -76,7 +81,7 @@ Open the [console](http://127.0.0.1:18080/) or [interactive API docs](http://127
 2. Run **Lost response**. The simulator records the refund before dropping the response. The worker retrieves the stored result with the original key.
 3. Run **Service unavailable · 503**. After three failed attempts, open **Dead letters**. Change `amount` from `80` to `150` and replay. The new action needs approval. Its history links back to the original failure.
 
-Stop with `docker compose down`. PostgreSQL data stays in a named volume. The sample credentials are for local testing only. Review the [configuration guide](docs/DEPLOYMENT.md) before hosting.
+Stop with `docker compose -p actiongate-v2 down`. PostgreSQL data stays in a named volume. The sample credentials are for local testing only. Review the [configuration guide](docs/DEPLOYMENT.md) before hosting.
 
 ## How a request moves through the system
 

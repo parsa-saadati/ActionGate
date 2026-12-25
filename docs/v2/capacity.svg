@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="420" viewBox="0 0 1040 420" role="img" aria-labelledby="title description">
+<title id="title">ActionGate v2 load tests</title>
+<desc id="description">Completed operations at an offered load of 5000 per second, and the backlog at 1900 per second before and after the simulator update.</desc>
+<rect width="1040" height="420" fill="#ffffff" rx="14"/>
+<g fill="#13243a" font-family="system-ui, sans-serif">
+<text x="34" y="39" font-size="21" fill="#12253a" font-weight="700" text-anchor="start">Completed operations</text>
+<text x="34" y="66" font-size="15" fill="#36475c" font-weight="400" text-anchor="start">5,000 signed requests/s · 300,000 scheduled</text>
+<path d="M76 317h414" stroke="#DFE5ED"/>
+<text x="66" y="322" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">0</text>
+<text x="76" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">0s</text>
+<path d="M76 266h414" stroke="#DFE5ED"/>
+<text x="66" y="271" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">30k</text>
+<text x="179.5" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">15s</text>
+<path d="M76 215h414" stroke="#DFE5ED"/>
+<text x="66" y="220" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">60k</text>
+<text x="283" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">30s</text>
+<path d="M76 164h414" stroke="#DFE5ED"/>
+<text x="66" y="169" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">90k</text>
+<text x="386.5" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">45s</text>
+<path d="M76 113h414" stroke="#DFE5ED"/>
+<text x="66" y="118" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">120k</text>
+<text x="490" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">60s</text>
+<polyline fill="none" stroke="#718097" stroke-width="3.2" stroke-linejoin="round" points="76.00,317.00 82.90,316.22 89.80,314.97 96.70,313.68 103.59,312.29 110.49,311.04 117.39,309.62 124.29,308.62 131.19,307.31 138.08,306.03 144.97,304.73 151.87,303.52 158.77,302.29 165.67,300.85 172.57,299.48 179.47,298.01 186.37,296.67 193.26,295.31 200.16,294.02 207.06,292.49 213.95,291.10 220.84,289.80 227.74,288.38 234.64,287.29 241.81,285.88 248.71,284.75 255.61,283.37 262.51,281.96 269.40,280.59 276.29,279.24 283.19,277.94 290.09,276.63 296.99,275.47 303.89,274.17 310.79,273.22 317.68,271.81 324.92,270.54 331.81,269.34 338.70,268.06 345.60,266.94 352.50,265.60 359.40,264.27 366.30,263.10 373.20,261.83 380.09,260.89 386.98,259.66 393.88,258.60 400.77,257.36 407.67,256.35 414.56,255.20 421.46,254.11 428.36,252.78 435.26,251.65 442.16,250.59 449.05,249.43 455.95,248.24 462.85,247.04 469.74,245.84 476.63,244.44 483.53,243.23 490.00,242.03"><title>v1 baseline</title></polyline>
+<path d="M34 380h23" stroke="#718097" stroke-width="4"/>
+<text x="65" y="385" font-size="14" fill="#243348" font-weight="600" text-anchor="start">v1 baseline</text>
+<polyline fill="none" stroke="#655AE1" stroke-width="3.2" stroke-linejoin="round" points="76.00,317.00 82.90,314.65 89.79,312.04 96.69,309.42 103.59,306.66 110.49,304.27 117.39,301.63 124.29,299.12 131.19,296.66 138.09,294.26 144.98,292.08 151.88,289.60 158.78,287.28 165.68,284.64 172.57,282.31 179.47,279.92 186.37,277.63 193.27,274.79 200.16,272.42 207.13,270.43 214.02,267.78 220.92,265.14 227.82,262.76 234.72,260.27 241.81,257.98 248.71,255.55 255.60,253.36 262.49,250.81 269.39,248.30 276.29,245.87 283.19,243.36 290.09,240.84 296.99,238.49 303.89,235.83 310.79,233.79 317.69,231.11 324.59,229.03 331.49,226.70 338.38,224.23 345.27,221.74 352.17,219.18 359.07,216.80 365.96,213.96 372.86,211.61 379.75,209.33 386.64,206.71 393.54,204.47 400.43,202.06 407.32,199.46 414.22,197.01 421.11,194.62 428.00,192.09 434.90,189.54 441.79,187.05 448.69,185.00 455.59,182.37 462.48,180.14 469.38,177.57 476.28,174.86 483.18,172.78 490.00,170.74"><title>v2 matched</title></polyline>
+<path d="M181 380h23" stroke="#655AE1" stroke-width="4"/>
+<text x="212" y="385" font-size="14" fill="#243348" font-weight="600" text-anchor="start">v2 matched</text>
+<polyline fill="none" stroke="#027A69" stroke-width="3.2" stroke-linejoin="round" points="76.00,317.00 82.90,314.53 89.80,311.30 96.70,308.26 103.60,305.14 110.49,302.56 117.39,299.30 124.29,296.12 131.18,293.34 138.07,290.53 144.97,287.70 151.87,284.56 158.76,281.94 165.66,279.04 172.56,276.41 179.45,273.36 186.35,270.43 193.25,267.21 200.15,264.33 207.04,261.60 213.94,258.69 220.87,255.76 227.77,253.35 234.67,250.35 241.57,247.57 248.47,244.81 255.37,242.17 262.27,239.01 269.17,236.20 276.07,233.35 282.97,230.43 289.87,227.61 296.77,224.89 303.67,222.28 310.56,219.74 317.45,217.12 324.35,214.32 331.25,211.71 338.15,208.78 345.05,205.88 351.94,202.81 358.89,200.53 365.78,198.03 372.67,195.35 379.57,192.36 386.47,189.79 393.37,186.85 400.27,184.05 407.17,181.19 414.07,178.37 420.96,175.34 427.86,172.73 434.75,170.35 441.76,167.52 448.66,165.34 455.56,162.14 462.46,159.45 469.36,156.82 476.26,154.15 483.15,151.12 490.00,148.30"><title>v2 tuned</title></polyline>
+<path d="M328 380h23" stroke="#027A69" stroke-width="4"/>
+<text x="359" y="385" font-size="14" fill="#243348" font-weight="600" text-anchor="start">v2 tuned</text>
+<text x="542" y="39" font-size="21" fill="#12253a" font-weight="700" text-anchor="start">Unfinished operations</text>
+<text x="542" y="66" font-size="15" fill="#36475c" font-weight="400" text-anchor="start">1,900 signed requests/s · 3 API processes</text>
+<path d="M584 317h414" stroke="#DFE5ED"/>
+<text x="574" y="322" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">0</text>
+<text x="584" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">0s</text>
+<path d="M584 266h414" stroke="#DFE5ED"/>
+<text x="574" y="271" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">1k</text>
+<text x="687.5" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">15s</text>
+<path d="M584 215h414" stroke="#DFE5ED"/>
+<text x="574" y="220" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">2k</text>
+<text x="791" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">30s</text>
+<path d="M584 164h414" stroke="#DFE5ED"/>
+<text x="574" y="169" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">3k</text>
+<text x="894.5" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">45s</text>
+<path d="M584 113h414" stroke="#DFE5ED"/>
+<text x="574" y="118" font-size="13" fill="#4e6178" font-weight="400" text-anchor="end">4k</text>
+<text x="998" y="341" font-size="13" fill="#4e6178" font-weight="400" text-anchor="middle">60s</text>
+<polyline fill="none" stroke="#C24D1B" stroke-width="3.2" stroke-linejoin="round" points="584.00,317.00 590.90,287.93 597.79,300.43 604.69,307.56 611.59,297.72 618.49,305.88 625.38,302.31 632.27,307.92 639.17,305.63 646.07,304.71 652.97,308.38 659.86,302.82 666.75,307.36 673.64,308.84 680.54,301.04 687.44,295.32 694.33,300.27 701.23,286.65 708.13,285.28 715.03,288.64 721.93,291.60 728.82,290.58 735.72,296.86 742.62,298.49 749.52,301.09 756.41,305.07 763.31,304.10 770.21,297.37 777.10,295.78 784.00,291.55 790.90,290.02 797.80,296.04 804.69,293.69 811.59,293.08 818.48,298.49 825.38,296.24 832.28,285.38 839.18,274.01 846.08,279.11 852.97,270.79 859.86,269.37 866.76,273.04 873.66,261.05 880.56,244.17 887.46,243.61 894.36,234.53 901.26,228.31 908.16,214.29 915.06,208.88 921.95,194.45 928.84,186.24 935.74,186.95 942.64,181.19 949.54,171.75 956.43,166.65 963.33,164.71 970.23,161.65 977.13,152.98 984.03,140.79 990.92,118.20 997.81,114.73"><title>Earlier simulator</title></polyline>
+<path d="M542 380h23" stroke="#C24D1B" stroke-width="4"/>
+<text x="573" y="385" font-size="14" fill="#243348" font-weight="600" text-anchor="start">Earlier simulator</text>
+<polyline fill="none" stroke="#027A69" stroke-width="3.2" stroke-linejoin="round" points="584.00,317.00 590.90,297.62 597.80,303.43 604.70,301.24 611.59,302.11 618.49,305.58 625.39,303.89 632.28,308.23 639.18,306.65 646.08,306.60 652.98,306.85 659.87,311.85 666.77,313.69 673.67,309.30 680.57,309.55 687.47,310.78 694.37,307.00 701.26,303.74 708.16,307.16 715.05,308.07 721.95,294.20 728.84,300.58 735.74,308.28 742.64,310.17 749.54,306.70 756.43,305.42 763.32,307.82 770.22,313.38 777.12,308.53 784.01,309.15 790.90,308.07 797.80,305.07 804.70,304.00 811.59,296.35 818.48,310.37 825.38,314.70 832.28,306.34 839.18,306.29 846.07,303.03 852.97,306.90 859.86,308.69 866.76,305.17 873.65,298.33 880.54,294.87 887.43,301.70 894.33,302.06 901.23,310.88 908.12,297.67 915.02,297.47 921.92,285.58 928.82,294.71 935.72,295.78 942.63,302.36 949.52,305.12 956.42,308.58 963.32,293.13 970.22,302.77 977.12,296.35 984.02,302.62 990.92,307.51 997.82,302.36"><title>Updated simulator</title></polyline>
+<path d="M749 380h23" stroke="#027A69" stroke-width="4"/>
+<text x="780" y="385" font-size="14" fill="#243348" font-weight="600" text-anchor="start">Updated simulator</text>
+</g>
+</svg>

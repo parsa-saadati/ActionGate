@@ -1,0 +1,846 @@
+{
+  "accepted_per_s": 1785.97,
+  "all_accepted": false,
+  "attempts": 107913,
+  "completed_per_s": 1778.5,
+  "connections": 1024,
+  "database": {
+    "action_requests": {
+      "analyze_count": 1,
+      "autoanalyze_count": 1,
+      "idx_tup_fetch": 2543869,
+      "n_tup_hot_upd": 149818,
+      "n_tup_ins": 107382,
+      "n_tup_upd": 215778,
+      "relname": "action_requests",
+      "seq_tup_read": 3650737
+    },
+    "audit_events": {
+      "analyze_count": 1,
+      "autoanalyze_count": 1,
+      "idx_tup_fetch": 646800,
+      "n_tup_hot_upd": 0,
+      "n_tup_ins": 323160,
+      "n_tup_upd": 0,
+      "relname": "audit_events",
+      "seq_tup_read": 0
+    },
+    "dispatch": {
+      "analyze_count": 1,
+      "autoanalyze_count": 1,
+      "idx_tup_fetch": 813291,
+      "n_tup_hot_upd": 0,
+      "n_tup_ins": 107382,
+      "n_tup_upd": 215778,
+      "relname": "dispatch",
+      "seq_tup_read": 18411010
+    },
+    "event_outbox": {
+      "analyze_count": 0,
+      "autoanalyze_count": 1,
+      "idx_tup_fetch": 86338,
+      "n_tup_hot_upd": 0,
+      "n_tup_ins": 323160,
+      "n_tup_upd": 0,
+      "relname": "event_outbox",
+      "seq_tup_read": 582479
+    },
+    "execution_attempts": {
+      "analyze_count": 0,
+      "autoanalyze_count": 1,
+      "idx_tup_fetch": 0,
+      "n_tup_hot_upd": 0,
+      "n_tup_ins": 107865,
+      "n_tup_upd": 0,
+      "relname": "execution_attempts",
+      "seq_tup_read": 0
+    }
+  },
+  "drain_limit_s": 75,
+  "events": 323739,
+  "final": {
+    "accepted": 107913,
+    "backlog": 0,
+    "completed": 107913,
+    "responses": 107913,
+    "seconds": 60.973,
+    "sent": 107913,
+    "stored": 107913,
+    "unpublished": 0
+  },
+  "finished_dispatches": 107913,
+  "healthy": true,
+  "http": {
+    "202": 107913
+  },
+  "invalid_attempts": 0,
+  "invalid_dispatches": 0,
+  "invalid_events": 0,
+  "kept_up": false,
+  "mean_queue_seconds": 0.117,
+  "mean_upstream_ms": 19.53,
+  "measured_at": "2026-12-25T23:32:43+00:00",
+  "missed": 6087,
+  "overload_503": 0,
+  "rate": 1900,
+  "receipt_mismatches": 0,
+  "receipt_ms": {
+    "p50": 505.67,
+    "p95": 655.06,
+    "p99": 705.85
+  },
+  "reconciled": true,
+  "resources": {
+    "chaos-upstream": {
+      "mean_cores": 0.92,
+      "peak_sample_mib": 117.8,
+      "samples": 18
+    },
+    "client": {
+      "mean_cores": 1.08,
+      "peak_sample_mib": 131.1,
+      "samples": 18
+    },
+    "gateway": {
+      "mean_cores": 1.46,
+      "peak_sample_mib": 210.5,
+      "samples": 18
+    },
+    "postgres": {
+      "mean_cores": 2.7,
+      "peak_sample_mib": 384.7,
+      "samples": 18
+    },
+    "redis": {
+      "mean_cores": 0.06,
+      "peak_sample_mib": 28.7,
+      "samples": 18
+    },
+    "worker": {
+      "mean_cores": 1.62,
+      "peak_sample_mib": 263.5,
+      "samples": 18
+    }
+  },
+  "response_ms": {
+    "p50": 505.67,
+    "p95": 655.06,
+    "p99": 705.85
+  },
+  "samples": [
+    {
+      "accepted": 0,
+      "backlog": 0,
+      "completed": 0,
+      "responses": 0,
+      "seconds": 0.0,
+      "sent": 5,
+      "stored": 0,
+      "unpublished": 0
+    },
+    {
+      "accepted": 1603,
+      "backlog": 398,
+      "completed": 1210,
+      "responses": 1603,
+      "seconds": 1.0,
+      "sent": 1903,
+      "stored": 1608,
+      "unpublished": 106
+    },
+    {
+      "accepted": 3566,
+      "backlog": 183,
+      "completed": 3383,
+      "responses": 3566,
+      "seconds": 2.0,
+      "sent": 3809,
+      "stored": 3566,
+      "unpublished": 183
+    },
+    {
+      "accepted": 5476,
+      "backlog": 208,
+      "completed": 5268,
+      "responses": 5476,
+      "seconds": 2.999,
+      "sent": 5706,
+      "stored": 5476,
+      "unpublished": 96
+    },
+    {
+      "accepted": 7315,
+      "backlog": 228,
+      "completed": 7087,
+      "responses": 7315,
+      "seconds": 3.999,
+      "sent": 7604,
+      "stored": 7315,
+      "unpublished": 139
+    },
+    {
+      "accepted": 9184,
+      "backlog": 219,
+      "completed": 8987,
+      "responses": 9184,
+      "seconds": 4.998,
+      "sent": 9507,
+      "stored": 9206,
+      "unpublished": 219
+    },
+    {
+      "accepted": 10793,
+      "backlog": 224,
+      "completed": 10582,
+      "responses": 10793,
+      "seconds": 5.997,
+      "sent": 11403,
+      "stored": 10806,
+      "unpublished": 208
+    },
+    {
+      "accepted": 12534,
+      "backlog": 160,
+      "completed": 12374,
+      "responses": 12534,
+      "seconds": 6.996,
+      "sent": 13307,
+      "stored": 12534,
+      "unpublished": 96
+    },
+    {
+      "accepted": 14440,
+      "backlog": 288,
+      "completed": 14166,
+      "responses": 14440,
+      "seconds": 7.996,
+      "sent": 15210,
+      "stored": 14454,
+      "unpublished": 112
+    },
+    {
+      "accepted": 16182,
+      "backlog": 208,
+      "completed": 15974,
+      "responses": 16182,
+      "seconds": 8.996,
+      "sent": 17114,
+      "stored": 16182,
+      "unpublished": 144
+    },
+    {
+      "accepted": 17974,
+      "backlog": 128,
+      "completed": 17846,
+      "responses": 17974,
+      "seconds": 9.995,
+      "sent": 18940,
+      "stored": 17974,
+      "unpublished": 112
+    },
+    {
+      "accepted": 19830,
+      "backlog": 208,
+      "completed": 19622,
+      "responses": 19830,
+      "seconds": 10.995,
+      "sent": 20760,
+      "stored": 19830,
+      "unpublished": 256
+    },
+    {
+      "accepted": 21750,
+      "backlog": 272,
+      "completed": 21478,
+      "responses": 21750,
+      "seconds": 11.994,
+      "sent": 22657,
+      "stored": 21750,
+      "unpublished": 272
+    },
+    {
+      "accepted": 23670,
+      "backlog": 272,
+      "completed": 23398,
+      "responses": 23670,
+      "seconds": 12.994,
+      "sent": 24539,
+      "stored": 23670,
+      "unpublished": 416
+    },
+    {
+      "accepted": 25526,
+      "backlog": 176,
+      "completed": 25286,
+      "responses": 25526,
+      "seconds": 13.993,
+      "sent": 26442,
+      "stored": 25462,
+      "unpublished": 352
+    },
+    {
+      "accepted": 27419,
+      "backlog": 192,
+      "completed": 27190,
+      "responses": 27419,
+      "seconds": 14.993,
+      "sent": 28348,
+      "stored": 27382,
+      "unpublished": 32
+    },
+    {
+      "accepted": 29174,
+      "backlog": 304,
+      "completed": 28870,
+      "responses": 29174,
+      "seconds": 15.992,
+      "sent": 30168,
+      "stored": 29174,
+      "unpublished": 112
+    },
+    {
+      "accepted": 30966,
+      "backlog": 272,
+      "completed": 30694,
+      "responses": 30966,
+      "seconds": 16.991,
+      "sent": 31874,
+      "stored": 30966,
+      "unpublished": 304
+    },
+    {
+      "accepted": 32694,
+      "backlog": 224,
+      "completed": 32470,
+      "responses": 32694,
+      "seconds": 17.991,
+      "sent": 33609,
+      "stored": 32694,
+      "unpublished": 320
+    },
+    {
+      "accepted": 34678,
+      "backlog": 336,
+      "completed": 34342,
+      "responses": 34678,
+      "seconds": 18.991,
+      "sent": 35516,
+      "stored": 34678,
+      "unpublished": 272
+    },
+    {
+      "accepted": 36534,
+      "backlog": 272,
+      "completed": 36262,
+      "responses": 36534,
+      "seconds": 19.99,
+      "sent": 37398,
+      "stored": 36534,
+      "unpublished": 160
+    },
+    {
+      "accepted": 38390,
+      "backlog": 128,
+      "completed": 38198,
+      "responses": 38390,
+      "seconds": 20.99,
+      "sent": 39309,
+      "stored": 38326,
+      "unpublished": 304
+    },
+    {
+      "accepted": 40247,
+      "backlog": 208,
+      "completed": 40038,
+      "responses": 40247,
+      "seconds": 21.99,
+      "sent": 41099,
+      "stored": 40246,
+      "unpublished": 448
+    },
+    {
+      "accepted": 41896,
+      "backlog": 202,
+      "completed": 41580,
+      "responses": 41896,
+      "seconds": 22.989,
+      "sent": 42817,
+      "stored": 41782,
+      "unpublished": 86
+    },
+    {
+      "accepted": 43830,
+      "backlog": 400,
+      "completed": 43430,
+      "responses": 43830,
+      "seconds": 23.988,
+      "sent": 44715,
+      "stored": 43830,
+      "unpublished": 304
+    },
+    {
+      "accepted": 45750,
+      "backlog": 320,
+      "completed": 45430,
+      "responses": 45750,
+      "seconds": 24.988,
+      "sent": 46590,
+      "stored": 45750,
+      "unpublished": 176
+    },
+    {
+      "accepted": 47286,
+      "backlog": 288,
+      "completed": 46998,
+      "responses": 47286,
+      "seconds": 25.988,
+      "sent": 48288,
+      "stored": 47286,
+      "unpublished": 272
+    },
+    {
+      "accepted": 48929,
+      "backlog": 192,
+      "completed": 48630,
+      "responses": 48929,
+      "seconds": 26.988,
+      "sent": 49861,
+      "stored": 48822,
+      "unpublished": 144
+    },
+    {
+      "accepted": 50551,
+      "backlog": 160,
+      "completed": 50390,
+      "responses": 50551,
+      "seconds": 27.988,
+      "sent": 51574,
+      "stored": 50550,
+      "unpublished": 144
+    },
+    {
+      "accepted": 52406,
+      "backlog": 208,
+      "completed": 52198,
+      "responses": 52406,
+      "seconds": 28.988,
+      "sent": 53430,
+      "stored": 52406,
+      "unpublished": 160
+    },
+    {
+      "accepted": 54206,
+      "backlog": 336,
+      "completed": 53862,
+      "responses": 54206,
+      "seconds": 29.988,
+      "sent": 55166,
+      "stored": 54198,
+      "unpublished": 224
+    },
+    {
+      "accepted": 56054,
+      "backlog": 400,
+      "completed": 55654,
+      "responses": 56054,
+      "seconds": 30.987,
+      "sent": 57038,
+      "stored": 56054,
+      "unpublished": 528
+    },
+    {
+      "accepted": 57654,
+      "backlog": 176,
+      "completed": 57478,
+      "responses": 57654,
+      "seconds": 31.986,
+      "sent": 58678,
+      "stored": 57654,
+      "unpublished": 48
+    },
+    {
+      "accepted": 59510,
+      "backlog": 272,
+      "completed": 59238,
+      "responses": 59510,
+      "seconds": 32.987,
+      "sent": 60465,
+      "stored": 59510,
+      "unpublished": 304
+    },
+    {
+      "accepted": 61366,
+      "backlog": 240,
+      "completed": 61062,
+      "responses": 61366,
+      "seconds": 33.986,
+      "sent": 62256,
+      "stored": 61302,
+      "unpublished": 196
+    },
+    {
+      "accepted": 63222,
+      "backlog": 304,
+      "completed": 62854,
+      "responses": 63222,
+      "seconds": 34.986,
+      "sent": 64080,
+      "stored": 63158,
+      "unpublished": 256
+    },
+    {
+      "accepted": 64822,
+      "backlog": 192,
+      "completed": 64566,
+      "responses": 64822,
+      "seconds": 35.986,
+      "sent": 65814,
+      "stored": 64758,
+      "unpublished": 192
+    },
+    {
+      "accepted": 66742,
+      "backlog": 256,
+      "completed": 66486,
+      "responses": 66742,
+      "seconds": 36.985,
+      "sent": 67678,
+      "stored": 66742,
+      "unpublished": 112
+    },
+    {
+      "accepted": 68660,
+      "backlog": 288,
+      "completed": 68246,
+      "responses": 68660,
+      "seconds": 37.985,
+      "sent": 69582,
+      "stored": 68534,
+      "unpublished": 256
+    },
+    {
+      "accepted": 70326,
+      "backlog": 192,
+      "completed": 70070,
+      "responses": 70326,
+      "seconds": 38.985,
+      "sent": 71325,
+      "stored": 70262,
+      "unpublished": 288
+    },
+    {
+      "accepted": 72246,
+      "backlog": 256,
+      "completed": 71926,
+      "responses": 72246,
+      "seconds": 39.984,
+      "sent": 73160,
+      "stored": 72182,
+      "unpublished": 0
+    },
+    {
+      "accepted": 74069,
+      "backlog": 272,
+      "completed": 73766,
+      "responses": 74069,
+      "seconds": 40.984,
+      "sent": 75044,
+      "stored": 74038,
+      "unpublished": 416
+    },
+    {
+      "accepted": 75830,
+      "backlog": 272,
+      "completed": 75558,
+      "responses": 75830,
+      "seconds": 41.983,
+      "sent": 76800,
+      "stored": 75830,
+      "unpublished": 384
+    },
+    {
+      "accepted": 77603,
+      "backlog": 224,
+      "completed": 77270,
+      "responses": 77603,
+      "seconds": 42.983,
+      "sent": 78532,
+      "stored": 77494,
+      "unpublished": 512
+    },
+    {
+      "accepted": 79350,
+      "backlog": 256,
+      "completed": 78966,
+      "responses": 79350,
+      "seconds": 43.983,
+      "sent": 80289,
+      "stored": 79222,
+      "unpublished": 192
+    },
+    {
+      "accepted": 80886,
+      "backlog": 64,
+      "completed": 80758,
+      "responses": 80886,
+      "seconds": 44.983,
+      "sent": 81910,
+      "stored": 80822,
+      "unpublished": 304
+    },
+    {
+      "accepted": 82742,
+      "backlog": 368,
+      "completed": 82246,
+      "responses": 82742,
+      "seconds": 45.982,
+      "sent": 83671,
+      "stored": 82614,
+      "unpublished": 144
+    },
+    {
+      "accepted": 84278,
+      "backlog": 208,
+      "completed": 83942,
+      "responses": 84278,
+      "seconds": 46.981,
+      "sent": 85241,
+      "stored": 84150,
+      "unpublished": 48
+    },
+    {
+      "accepted": 86130,
+      "backlog": 256,
+      "completed": 85750,
+      "responses": 86130,
+      "seconds": 47.981,
+      "sent": 87032,
+      "stored": 86006,
+      "unpublished": 528
+    },
+    {
+      "accepted": 87862,
+      "backlog": 336,
+      "completed": 87526,
+      "responses": 87862,
+      "seconds": 48.981,
+      "sent": 88849,
+      "stored": 87862,
+      "unpublished": 416
+    },
+    {
+      "accepted": 89590,
+      "backlog": 224,
+      "completed": 89302,
+      "responses": 89590,
+      "seconds": 49.98,
+      "sent": 90614,
+      "stored": 89526,
+      "unpublished": 416
+    },
+    {
+      "accepted": 91446,
+      "backlog": 336,
+      "completed": 90982,
+      "responses": 91446,
+      "seconds": 50.98,
+      "sent": 92374,
+      "stored": 91318,
+      "unpublished": 112
+    },
+    {
+      "accepted": 93046,
+      "backlog": 176,
+      "completed": 92742,
+      "responses": 93046,
+      "seconds": 51.979,
+      "sent": 94000,
+      "stored": 92918,
+      "unpublished": 176
+    },
+    {
+      "accepted": 94966,
+      "backlog": 256,
+      "completed": 94582,
+      "responses": 94966,
+      "seconds": 52.979,
+      "sent": 95894,
+      "stored": 94838,
+      "unpublished": 352
+    },
+    {
+      "accepted": 96822,
+      "backlog": 496,
+      "completed": 96262,
+      "responses": 96822,
+      "seconds": 53.978,
+      "sent": 97805,
+      "stored": 96758,
+      "unpublished": 208
+    },
+    {
+      "accepted": 98435,
+      "backlog": 208,
+      "completed": 98086,
+      "responses": 98435,
+      "seconds": 54.977,
+      "sent": 99423,
+      "stored": 98294,
+      "unpublished": 256
+    },
+    {
+      "accepted": 100086,
+      "backlog": 305,
+      "completed": 99653,
+      "responses": 100086,
+      "seconds": 55.976,
+      "sent": 100999,
+      "stored": 99958,
+      "unpublished": 255
+    },
+    {
+      "accepted": 101622,
+      "backlog": 368,
+      "completed": 101190,
+      "responses": 101622,
+      "seconds": 56.975,
+      "sent": 102628,
+      "stored": 101558,
+      "unpublished": 416
+    },
+    {
+      "accepted": 103478,
+      "backlog": 208,
+      "completed": 103142,
+      "responses": 103478,
+      "seconds": 57.974,
+      "sent": 104460,
+      "stored": 103350,
+      "unpublished": 208
+    },
+    {
+      "accepted": 105270,
+      "backlog": 272,
+      "completed": 104870,
+      "responses": 105270,
+      "seconds": 58.974,
+      "sent": 106169,
+      "stored": 105142,
+      "unpublished": 256
+    },
+    {
+      "accepted": 107110,
+      "backlog": 272,
+      "completed": 106662,
+      "responses": 107110,
+      "seconds": 59.973,
+      "sent": 107913,
+      "stored": 106934,
+      "unpublished": 227
+    },
+    {
+      "accepted": 107913,
+      "backlog": 0,
+      "completed": 107913,
+      "responses": 107913,
+      "seconds": 60.973,
+      "sent": 107913,
+      "stored": 107913,
+      "unpublished": 0
+    }
+  ],
+  "scheduled": 114000,
+  "scheduler_lag_ms": {
+    "p50": 0.01,
+    "p95": 0.08,
+    "p99": 0.85
+  },
+  "seconds": 60,
+  "sent": 107913,
+  "settings": {
+    "access_log": false,
+    "lanes": 48,
+    "pending": 512,
+    "processes": 2,
+    "replicas": 4,
+    "rpm": 114000
+  },
+  "tail_backlog_change": -128,
+  "transport_errors": {},
+  "upstream_calls": 107913,
+  "upstream_operations": 107913,
+  "window": {
+    "accepted": 107110,
+    "backlog": 272,
+    "completed": 106662,
+    "responses": 107110,
+    "seconds": 59.973,
+    "sent": 107913,
+    "stored": 106934,
+    "unpublished": 227
+  },
+  "within_budget": false,
+  "writes_per_second": [
+    1900,
+    1900,
+    1900,
+    1900,
+    1900,
+    1900,
+    1900,
+    1900,
+    1900,
+    1830,
+    1821,
+    1900,
+    1879,
+    1900,
+    1900,
+    1830,
+    1702,
+    1730,
+    1900,
+    1900,
+    1900,
+    1791,
+    1727,
+    1901,
+    1867,
+    1681,
+    1580,
+    1723,
+    1825,
+    1754,
+    1858,
+    1679,
+    1767,
+    1771,
+    1842,
+    1711,
+    1854,
+    1900,
+    1739,
+    1862,
+    1881,
+    1742,
+    1713,
+    1760,
+    1626,
+    1759,
+    1560,
+    1778,
+    1829,
+    1741,
+    1754,
+    1668,
+    1859,
+    1900,
+    1633,
+    1563,
+    1692,
+    1779,
+    1710,
+    1842
+  ],
+  "written_late": 0
+}

@@ -1,0 +1,216 @@
+{
+  "actions": 4000,
+  "attempts": 4000,
+  "connections": 5000,
+  "finished_dispatches": 4000,
+  "healthy": true,
+  "http": {
+    "200": 991,
+    "202": 4000,
+    "409": 9
+  },
+  "last_response_s": 5.403,
+  "measured_at": "2026-12-25T23:48:15+00:00",
+  "queue_drained_s": 5.536,
+  "receipt_mismatches": 0,
+  "refunded_usd": 202000,
+  "requests": 5000,
+  "response_ms": {
+    "p50": 2915.23,
+    "p95": 5132.45,
+    "p99": 5355.82
+  },
+  "samples": [
+    {
+      "executing": 18,
+      "queued": 168,
+      "replies": 125,
+      "seconds": 0.236,
+      "stored": 188,
+      "succeeded": 2
+    },
+    {
+      "executing": 24,
+      "queued": 421,
+      "replies": 554,
+      "seconds": 0.487,
+      "stored": 615,
+      "succeeded": 170
+    },
+    {
+      "executing": 0,
+      "queued": 326,
+      "replies": 728,
+      "seconds": 0.738,
+      "stored": 712,
+      "succeeded": 386
+    },
+    {
+      "executing": 24,
+      "queued": 86,
+      "replies": 728,
+      "seconds": 0.989,
+      "stored": 712,
+      "succeeded": 602
+    },
+    {
+      "executing": 1,
+      "queued": 0,
+      "replies": 729,
+      "seconds": 1.242,
+      "stored": 713,
+      "succeeded": 712
+    },
+    {
+      "executing": 6,
+      "queued": 107,
+      "replies": 985,
+      "seconds": 1.495,
+      "stored": 958,
+      "succeeded": 845
+    },
+    {
+      "executing": 18,
+      "queued": 83,
+      "replies": 1241,
+      "seconds": 1.747,
+      "stored": 1126,
+      "succeeded": 1025
+    },
+    {
+      "executing": 12,
+      "queued": 131,
+      "replies": 1497,
+      "seconds": 1.999,
+      "stored": 1378,
+      "succeeded": 1235
+    },
+    {
+      "executing": 18,
+      "queued": 253,
+      "replies": 1753,
+      "seconds": 2.251,
+      "stored": 1698,
+      "succeeded": 1427
+    },
+    {
+      "executing": 18,
+      "queued": 301,
+      "replies": 2009,
+      "seconds": 2.504,
+      "stored": 1890,
+      "succeeded": 1571
+    },
+    {
+      "executing": 12,
+      "queued": 411,
+      "replies": 2265,
+      "seconds": 2.755,
+      "stored": 2210,
+      "succeeded": 1787
+    },
+    {
+      "executing": 6,
+      "queued": 521,
+      "replies": 2585,
+      "seconds": 3.008,
+      "stored": 2530,
+      "succeeded": 2003
+    },
+    {
+      "executing": 12,
+      "queued": 585,
+      "replies": 2905,
+      "seconds": 3.261,
+      "stored": 2786,
+      "succeeded": 2189
+    },
+    {
+      "executing": 6,
+      "queued": 695,
+      "replies": 3183,
+      "seconds": 3.513,
+      "stored": 3106,
+      "succeeded": 2405
+    },
+    {
+      "executing": 6,
+      "queued": 793,
+      "replies": 3481,
+      "seconds": 3.767,
+      "stored": 3426,
+      "succeeded": 2627
+    },
+    {
+      "executing": 6,
+      "queued": 833,
+      "replies": 3801,
+      "seconds": 4.02,
+      "stored": 3682,
+      "succeeded": 2843
+    },
+    {
+      "executing": 0,
+      "queued": 923,
+      "replies": 4121,
+      "seconds": 4.272,
+      "stored": 4000,
+      "succeeded": 3077
+    },
+    {
+      "executing": 18,
+      "queued": 713,
+      "replies": 4313,
+      "seconds": 4.525,
+      "stored": 4000,
+      "succeeded": 3269
+    },
+    {
+      "executing": 24,
+      "queued": 467,
+      "replies": 4441,
+      "seconds": 4.777,
+      "stored": 4000,
+      "succeeded": 3509
+    },
+    {
+      "executing": 18,
+      "queued": 221,
+      "replies": 4633,
+      "seconds": 5.029,
+      "stored": 4000,
+      "succeeded": 3761
+    },
+    {
+      "executing": 0,
+      "queued": 0,
+      "replies": 4825,
+      "seconds": 5.282,
+      "stored": 4000,
+      "succeeded": 4000
+    },
+    {
+      "executing": 0,
+      "queued": 0,
+      "replies": 5000,
+      "seconds": 5.535,
+      "stored": 4000,
+      "succeeded": 4000
+    }
+  ],
+  "settings": {
+    "lanes": 6,
+    "processes": 4,
+    "replicas": 4,
+    "rpm": 5000
+  },
+  "states": {
+    "succeeded": 4000
+  },
+  "transport_errors": {},
+  "unique_keys": 4000,
+  "upstream_calls": 4000,
+  "upstream_operations": 4000,
+  "verified": true,
+  "write_window_ms": 94.13
+}
