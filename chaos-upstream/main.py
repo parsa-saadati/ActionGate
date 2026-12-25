@@ -9,9 +9,9 @@ from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.types import Receive, Scope, Send
 
 Outcome = Literal["success", "rate_limit", "unavailable", "invalid", "timeout", "lost_response"]
@@ -37,6 +37,16 @@ class Refund(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     amount: int = Field(gt=0, le=9_007_199_254_740_991)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
+class RefundHeaders(BaseModel):
+    # Parse the operation metadata in one validation pass, including retries and faults.
+    model_config = ConfigDict(alias_generator=lambda key: key.replace("_", "-"))
+    x_chaos_environment: UUID
+    idempotency_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+    x_chaos_scenario: Outcome | None = None
+    x_chaos_cached_only: bool = False
+    x_chaos_attempt: int = Field(default=1, ge=1)
 
 
 @dataclass
@@ -176,15 +186,39 @@ def create_app(token: str, demo_id: UUID | None = None) -> FastAPI:
             env.release.set()
         return Response(status_code=204)
 
-    @app.post("/api/refunds", dependencies=internal)
-    async def refund(
-        payload: Refund,
-        x_chaos_environment: Annotated[UUID, Header()],
-        idempotency_key: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9._:-]{1,128}$")] = None,
-        x_chaos_scenario: Annotated[Outcome | None, Header()] = None,
-        x_chaos_cached_only: Annotated[bool, Header()] = False,
-        x_chaos_attempt: Annotated[int, Header(ge=1)] = 1,
-    ) -> Response:
+    metadata = RefundHeaders.model_json_schema()
+    parameters = [
+        {"in": "header", "name": name, "required": name in metadata["required"], "schema": schema}
+        for name, schema in metadata["properties"].items()
+    ]
+
+    parameters.append(
+        {"in": "header", "name": "x-chaos-token", "required": True, "schema": {"type": "string"}}
+    )
+    body = {
+        "required": True,
+        "content": {"application/json": {"schema": Refund.model_json_schema()}},
+    }
+
+    @app.post("/api/refunds", openapi_extra={"parameters": parameters, "requestBody": body})
+    async def refund(request: Request) -> Response:
+        # Authenticate all refund attempts, then parse bytes directly into the
+        # strict model. Success, fault injection and cached replies share this path.
+        await authorize(request.headers.get("x-chaos-token"))
+        media = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if (
+            media
+            and media != "application/json"
+            and not (media.startswith("application/") and media.endswith("+json"))
+        ):
+            raise HTTPException(422, "Expected JSON")
+        try:
+            headers = RefundHeaders.model_validate(dict(request.headers.items()))
+            payload = Refund.model_validate_json(await request.body())
+        except ValidationError as exc:
+            raise HTTPException(422, "Invalid refund request") from exc
+        x_chaos_environment = headers.x_chaos_environment
+        x_chaos_scenario = headers.x_chaos_scenario
         if x_chaos_scenario and x_chaos_environment not in environments:
             if len(environments) >= MAX_ENVIRONMENTS:
                 raise HTTPException(503, "confirmed_unavailable")
@@ -192,10 +226,13 @@ def create_app(token: str, demo_id: UUID | None = None) -> FastAPI:
                 Plan(supports_idempotency=True, timeout_ms=250, retry_after_seconds=1)
             )
         env = lookup(x_chaos_environment)
-        if env.plan.first_attempt_only and x_chaos_attempt > 1:
+        if env.plan.first_attempt_only and headers.x_chaos_attempt > 1:
             x_chaos_scenario = "success"
         result = env.record(
-            payload, idempotency_key, fault=x_chaos_scenario, cached_only=x_chaos_cached_only
+            payload,
+            headers.idempotency_key,
+            fault=x_chaos_scenario,
+            cached_only=headers.x_chaos_cached_only,
         )
         if result is None:
             await asyncio.sleep(env.plan.timeout_ms / 1000)

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 from urllib.parse import urlsplit
 
+import aiohttp
 import httpx
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -192,6 +193,61 @@ async def claim(sessions, redis=None, settings=DEFAULTS) -> Job | None:
     return jobs[0] if jobs else None
 
 
+# All selected dispatch and action rows are locked and authorized by claim_many.
+# Only untouched, first attempts share this statement. Retried jobs retain the
+# original first_sent_at and retention deadline via start_job.
+START_FIRST = text("""
+WITH claimed AS (
+ UPDATE dispatch SET status='claimed',started_at=:now,lease_until=:lease
+ WHERE id=ANY(CAST(:ids AS uuid[])) AND status='ready' AND attempt_number=1
+ RETURNING id, environment_id,action_id,queued_version
+)
+UPDATE action_requests a
+SET status='executing',version=a.version+1,first_sent_at=:now,capability_version=:cap,
+    retry_until=CASE WHEN a.request->>'target_url'=:target
+    THEN CASE WHEN e.kind='sandbox' THEN CAST(:sandbox AS timestamptz)
+              ELSE CAST(:hosted AS timestamptz) END END
+FROM claimed c JOIN environments e ON c.environment_id=e.id
+WHERE a.id=c.action_id AND a.environment_id=c.environment_id
+  AND a.status='queued' AND a.version=c.queued_version AND a.first_sent_at IS NULL
+RETURNING c.id
+""")
+
+
+async def start_first(db, first, now, settings):
+    ids = [item.id for item, _, _ in first]
+    hosted = settings.retention(False)
+    started = await db.scalars(
+        START_FIRST,
+        dict(
+            ids=ids,
+            now=now,
+            lease=now + LEASE,
+            cap=CAPABILITY_VERSION,
+            target=TARGET,
+            sandbox=now + timedelta(seconds=settings.retention(True)),
+            hosted=now + timedelta(seconds=hosted) if hosted else None,
+        ),
+    )
+    if set(started) != set(ids):
+        raise SQLAlchemyError("Dispatch changed during claim")
+    return [
+        Job(
+            item.id,
+            action.version + 1,
+            action.upstream_key,
+            action.request["body"],
+            env.id,
+            1,
+            action.scenario if env.kind == "sandbox" else None,
+            False,
+            None,
+            action.request["target_url"],
+        )
+        for item, action, env in first
+    ]
+
+
 async def claim_many(sessions, redis, settings, limit):
     async with sessions.begin() as db:
         due = candidates(limit)
@@ -247,11 +303,17 @@ async def claim_many(sessions, redis, settings, limit):
         )
         now = await db.scalar(select(func.clock_timestamp()))
         jobs = []
+        first = []
         for (item, action, env, uncertain, until), wait in zip(ready, waits, strict=True):
             if wait:
                 item.lease_until = now + timedelta(milliseconds=min(1000, wait))
             elif active(env, now):
-                jobs.append(start_job(item, action, env, uncertain, until, now, settings))
+                if item.attempt_number == 1 and not action.first_sent_at and len(ready) > 1:
+                    first.append((item, action, env))
+                else:
+                    jobs.append(start_job(item, action, env, uncertain, until, now, settings))
+        if first:
+            jobs.extend(await start_first(db, first, now, settings))
         return jobs
 
 
@@ -478,10 +540,18 @@ async def main():
                 ),
                 timeout=15,
             ) as client,
+            aiohttp.ClientSession(
+                base_url=CHAOS_ORIGIN,
+                headers={"X-Chaos-Token": os.environ["CHAOS_TOKEN"]},
+                connector=aiohttp.TCPConnector(limit=concurrency),
+                cookie_jar=aiohttp.DummyCookieJar(),
+                trust_env=False,
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as upstream,
             asyncio.TaskGroup() as group,
         ):
             group.create_task(maintenance(sessions, redis, client))
-            group.create_task(consume(sessions, client, redis, settings, concurrency))
+            group.create_task(consume(sessions, upstream, redis, settings, concurrency))
     finally:
         await engine.dispose()
 

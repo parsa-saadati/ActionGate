@@ -1,14 +1,18 @@
+import json
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import yaml
 from alembic import command
 from conftest import migrate
 from jsonschema import Draft202012Validator
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import delete, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.engine.idempotency import Decision, admit
+from app.events import channel, publish
 from app.models import (
     ActionRequest,
     Agent,
@@ -131,3 +135,28 @@ async def test_migration_preserves_unpublished_events(action, engine):
         row = (await conn.execute(select(EventOutbox.event_id, EventOutbox.occurred_at))).one()
         assert row.event_id == event
         assert row.occurred_at == await conn.scalar(select(AuditEvent.occurred_at))
+
+
+async def test_failed_publication_restores_the_outbox(sessions, action):
+    pipe = MagicMock()
+    pipe.execute = AsyncMock(side_effect=RedisConnectionError("offline"))
+    redis = MagicMock()
+    redis.pipeline.return_value.__aenter__.return_value = pipe
+    with pytest.raises(RedisConnectionError):
+        await publish(sessions, redis)
+    async with sessions() as db:
+        event_id = (await db.scalars(select(EventOutbox.event_id))).one()
+    pipe.execute.side_effect = None
+    await publish(sessions, redis)
+    assert pipe.publish.call_count == 2
+    for call in pipe.publish.call_args_list:
+        topic, raw = call.args
+        frame = json.loads(raw)
+        assert topic == channel(ENVIRONMENT)
+        assert frame["event_id"] == str(event_id)
+        assert frame["action_id"] == str(action.id)
+        assert frame["version"] == 1 and frame["status"] == action.status
+        assert frame["occurred_at"].endswith("Z")
+    async with sessions() as db:
+        assert await db.scalar(select(EventOutbox)) is None
+        assert await db.scalar(select(AuditEvent.id)) == event_id

@@ -7,7 +7,7 @@ from pathlib import Path
 from time import perf_counter
 from uuid import UUID
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -80,7 +80,7 @@ class AdmissionPressure:
         return await self.app(scope, receive, send)
 
 
-app = FastAPI(title="ActionGate", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="ActionGate", version="2.0.0-alpha.1", lifespan=lifespan)
 app.add_middleware(AdmissionPressure)
 app.include_router(router)
 
@@ -189,7 +189,7 @@ def signed_headers(*extra: str):
         409: {"description": "In flight, payload mismatch or outcome unknown"},
     },
 )
-async def execute(request: Request, response: Response):
+async def execute(request: Request):
     """Sign timestamp.original_json_bytes with HMAC-SHA256. See examples/python_sdk_client.py."""
     start = perf_counter()
     raw = bytearray()
@@ -217,8 +217,9 @@ async def execute(request: Request, response: Response):
     if result.code:
         return error(result.status_code, result.code, action.id, headers=timing)
     if result.created:
-        response.headers.update(timing)
-        return {"action_id": str(action.id), "status": action.status}
+        return JSONResponse(
+            {"action_id": str(action.id), "status": action.status}, status_code=202, headers=timing
+        )
     return JSONResponse(snapshot(action, result.attempts), headers=result.headers | timing)
 
 

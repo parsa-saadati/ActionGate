@@ -6,7 +6,7 @@ from time import monotonic
 
 import httpx
 from redis.exceptions import RedisError
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.circuits import keys
@@ -44,9 +44,33 @@ async def cleanup(sessions, redis, client, sandbox):
             await sandbox.purge(db, uid)
 
 
+async def initial_statistics(sessions):
+    """Prime the planner during rapid initial growth, then leave it to autovacuum."""
+    async with sessions.begin() as db:
+        if not await db.scalar(select(func.pg_try_advisory_xact_lock(18703023))):
+            return False
+        estimate, size, last_size = (
+            await db.execute(
+                text("""
+            SELECT reltuples, pg_relation_size(oid),
+                   relpages::bigint * current_setting('block_size')::int FROM pg_class
+            WHERE oid='action_requests'::regclass
+        """)
+            )
+        ).one()
+        if estimate >= 5000:
+            return True
+        if size < max(1024 * 1024, 4 * last_size):
+            return False
+        await db.execute(text("SET LOCAL lock_timeout = '250ms'"))
+        await db.execute(text("ANALYZE action_requests, dispatch, audit_events"))
+        return False
+
+
 async def maintenance(sessions, redis, client):
     sandbox = Sandbox()
     due = 0
+    initialized = False
     while True:
         try:
             if monotonic() >= due:
@@ -55,6 +79,13 @@ async def maintenance(sessions, redis, client):
                     await sandbox.expire(db)
                     await expire_tasks(db)
                 await cleanup(sessions, redis, client, sandbox)
+                if not initialized:
+                    try:
+                        initialized = await initial_statistics(sessions)
+                    except SQLAlchemyError as exc:
+                        # Optional optimization must not stall event publication.
+                        initialized = True
+                        logging.warning("Planner warmup skipped (%s)", type(exc).__name__)
             more = await publish(sessions, redis)
             await asyncio.sleep(0 if more else 0.1)
         except (SQLAlchemyError, RedisError, httpx.HTTPError, OSError, TimeoutError) as exc:

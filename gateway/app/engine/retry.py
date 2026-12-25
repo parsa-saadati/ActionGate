@@ -9,6 +9,7 @@ from email.utils import parsedate_to_datetime
 from math import ceil
 from uuid import UUID
 
+import aiohttp
 import httpx
 
 from app.core.security import CHAOS_ORIGIN
@@ -121,7 +122,7 @@ def fault(scenario, attempt):
     return "unavailable" if scenario == "circuit_trip" else scenario
 
 
-async def send(client: httpx.AsyncClient, job: Job) -> Result:
+async def send(client: httpx.AsyncClient | aiohttp.ClientSession, job: Job) -> Result:
     headers = {
         "X-Chaos-Environment": str(job.environment_id),
         "X-Chaos-Attempt": str(job.attempt),
@@ -134,16 +135,34 @@ async def send(client: httpx.AsyncClient, job: Job) -> Result:
         headers["X-Chaos-Cached-Only"] = "true"
     try:
         async with asyncio.timeout(15):
+            if isinstance(client, aiohttp.ClientSession):
+                async with client.post(
+                    REFUNDS, json=job.body, headers=headers, allow_redirects=False
+                ) as reply:
+                    try:
+                        data = await reply.json(content_type=None)
+                    except (ValueError, UnicodeError):
+                        data = None
+                    return interpret(job, reply.status, data, reply.headers.get("Retry-After", "0"))
             response = await client.post(REFUNDS, json=job.body, headers=headers)
-    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+    except (
+        aiohttp.ClientConnectorError,
+        httpx.ConnectError,
+        httpx.ConnectTimeout,
+        httpx.PoolTimeout,
+    ):
         return UNKNOWN if job.cached_only else Result("dlq", "retryable_failure")
-    except (httpx.HTTPError, TimeoutError):
+    except (aiohttp.ClientError, httpx.HTTPError, TimeoutError):
         return UNKNOWN
     code = response.status_code
     try:
         body = response.json()
     except ValueError:
         body = None
+    return interpret(job, code, body, response.headers.get("Retry-After", "0"))
+
+
+def interpret(job, code, body, delay_header):
     if 200 <= code < 300 and body == {"refunded": job.body["amount"]}:
         return Result("succeeded", "success", code, body)
     if job.cached_only:
@@ -154,7 +173,7 @@ async def send(client: httpx.AsyncClient, job: Job) -> Result:
         (503, {"detail": "confirmed_unavailable"}),
         (504, {"detail": "timeout_before_commit"}),
     ):
-        delay = retry_after(response.headers.get("Retry-After", "0")) if code == 429 else 0
+        delay = retry_after(delay_header) if code == 429 else 0
         return Result(
             "dlq",
             "retryable_failure",

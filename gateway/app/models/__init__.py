@@ -154,7 +154,7 @@ class ActionRequest(Scoped, Base):
         Check("idempotency_key ~ '^[A-Za-z0-9._:-]{1,128}$'", name="key_format"),
         Check("response_status_code BETWEEN 100 AND 599", name="response_code"),
         Check("gateway_overhead_ms >= 0", name="overhead"),
-        Index(None, "environment_id", "status", "created_at"),
+        Index(None, "environment_id", "created_at", "id"),
         Index(None, "environment_id", "agent_id", "created_at"),
         Index(None, "environment_id", "replay_of"),
     )

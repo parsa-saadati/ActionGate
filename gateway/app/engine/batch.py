@@ -1,19 +1,19 @@
 """Coalesce signed HTTP requests by principal. Futures settle only after commit."""
 
 import asyncio
+import json
 import os
 from collections import deque
 from dataclasses import dataclass
 from time import perf_counter
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select, text
 
 from app.core.access import RateLimited
 from app.core.limits import consume_batch
-from app.core.security import authorize_target, verify_execute
+from app.core.security import authorize_target, verify_and_hash
 from app.core.webhook import configured, validate_body
-from app.engine.idempotency import INITIAL, existing, fingerprint, schedule
+from app.engine.idempotency import INITIAL, Admission, existing
 from app.engine.replay import Refund
 from app.engine.review import rules
 from app.models import ActionRequest
@@ -29,6 +29,7 @@ class Entry:
     raw: bytes
     start: float
     future: asyncio.Future
+    digest: str = ""
 
 
 class Admissions:
@@ -90,7 +91,7 @@ async def validate_batch(batch, agent, rpm, redis):
     webhook = endpoint and agent.agent_id == endpoint.agent_id
     for i, entry in enumerate(batch):
         try:
-            payload = verify_execute(agent, entry.request.headers, entry.raw)
+            payload, entry.digest = verify_and_hash(agent, entry.request.headers, entry.raw)
             if webhook:
                 if (
                     payload["method"] != "POST"
@@ -130,6 +131,34 @@ async def check_refund(agent, payload):
     return payload
 
 
+# All three writes share the transaction that locked the principal and policy snapshot.
+# PostgreSQL schedules only rows actually inserted, including on cross-process races.
+INSERT_BATCH = text("""
+WITH input AS MATERIALIZED (
+ SELECT * FROM jsonb_to_recordset(CAST(:items AS jsonb)) AS x(
+    k text, digest text, payload jsonb, effect text, policy uuid, revision integer,
+    initial text, elapsed double precision, ttl bigint)
+), added AS (
+ INSERT INTO action_requests
+    (environment_id,agent_id,idempotency_key,payload_sha256,request,
+     policy_decision,matched_policy_id,policy_version,status,completed_at,gateway_overhead_ms)
+ SELECT :env,:agent,k,digest,payload,effect,policy,revision,initial,
+        CASE WHEN effect='DENY' THEN now() END,elapsed
+ FROM input ORDER BY k COLLATE "C"
+ ON CONFLICT ON CONSTRAINT uq_action_key DO NOTHING
+ RETURNING id,idempotency_key,environment_id,status,version,created_at
+), queued AS (
+ INSERT INTO dispatch(environment_id,action_id,queued_version,attempt_number,not_before)
+ SELECT environment_id,id,version,1,created_at FROM added WHERE status='queued'
+), reviews AS (
+ INSERT INTO approval_tasks(environment_id,action_id,expires_at)
+ SELECT environment_id,id,created_at + ttl * interval '1 minute'
+ FROM added JOIN input ON idempotency_key=k WHERE status='awaiting_approval'
+)
+SELECT id,idempotency_key,status FROM added
+""")
+
+
 async def store(db, agent, batch, checked):
     # identify holds shared locks on the environment and agent for this transaction.
     uid, aid = agent.environment_id, agent.agent_id
@@ -151,56 +180,60 @@ async def store(db, agent, batch, checked):
         )
         return {r.idempotency_key: r for r in rows}
 
-    found = await lookup(list(by_key))
     policy = await rules(db, uid)
     inserts = []
-    decisions = {}
-    denied_at = None
-    # Use one lock order across processes when two batches overlap on multiple keys.
-    for key in sorted(by_key.keys() - found.keys()):
-        for i in by_key[key]:
-            payload = checked[i]
+    candidates = {}
+    for key, indices in by_key.items():
+        for i in indices:
             try:
-                decision = policy.evaluate(payload)
+                decision = policy.evaluate(checked[i])
             except ValueError as exc:
                 results[i] = exc
                 continue
-            if decision.effect == "DENY" and denied_at is None:
-                denied_at = await db.scalar(select(func.now()))
-            decisions[key] = (i, decision)
+            candidates[key] = i
             inserts.append(
                 {
-                    "environment_id": uid,
-                    "agent_id": aid,
-                    "idempotency_key": key,
-                    "payload_sha256": fingerprint(payload),
-                    "request": payload,
-                    "policy_decision": decision.effect,
-                    "matched_policy_id": decision.policy_id,
-                    "policy_version": decision.policy_version,
-                    "status": INITIAL[decision.effect],
-                    "completed_at": denied_at if decision.effect == "DENY" else None,
-                    "gateway_overhead_ms": (perf_counter() - batch[i].start) * 1000,
+                    "k": key,
+                    "digest": batch[i].digest,
+                    "payload": checked[i],
+                    "effect": decision.effect,
+                    "policy": str(decision.policy_id) if decision.policy_id else None,
+                    "revision": decision.policy_version,
+                    "initial": INITIAL[decision.effect],
+                    "elapsed": (perf_counter() - batch[i].start) * 1000,
+                    "ttl": decision.approval_ttl_minutes,
                 }
             )
             break
+
+    unresolved = set(by_key)
     if inserts:
-        winners = await db.scalars(
-            insert(ActionRequest)
-            .on_conflict_do_nothing(constraint="uq_action_key")
-            .returning(ActionRequest),
-            inserts,
-            execution_options={"render_nulls": True},
+        rows = await db.execute(
+            INSERT_BATCH,
+            {
+                "env": uid,
+                "agent": aid,
+                "items": json.dumps(inserts, ensure_ascii=False, separators=(",", ":")),
+            },
         )
-        for row in winners:
+        for row in rows:
             key = row.idempotency_key
-            found[key] = row
-            index, decision = decisions[key]
-            results[index] = schedule(db, row, decision)
-        if conflicts := decisions.keys() - found.keys():
-            found.update(await lookup(list(conflicts)))
-    for key, indices in by_key.items():
-        for i in indices:
-            if isinstance(results[i], dict):
-                results[i] = await existing(db, found[key], fingerprint(checked[i]))
+            index = candidates[key]
+            denied = row.status == "rejected"
+            results[index] = Admission(
+                ActionRequest(id=row.id, status=row.status),
+                403 if denied else 202,
+                True,
+                "policy_denied" if denied else None,
+            )
+            if len(by_key[key]) == 1:
+                unresolved.remove(key)
+    if unresolved:
+        # A committed duplicate keeps its original decision even if today's rules
+        # would reject the old payload. The separate statement sees concurrent winners.
+        found = await lookup(list(unresolved))
+        for key, row in found.items():
+            for i in by_key[key]:
+                if not isinstance(results[i], Admission):
+                    results[i] = await existing(db, row, batch[i].digest)
     return results

@@ -9,7 +9,7 @@ from dotenv import dotenv_values
 from redis.asyncio import Redis
 from sqlalchemy import select, update
 
-from app.core.circuits import breaker, keys
+from app.core.circuits import HOST, breaker, breaker_batch, keys
 from app.core.sandbox import Sandbox
 from app.engine.idempotency import Decision, admit
 from app.engine.retry import TARGET, UNKNOWN, Result, Settings, next_time
@@ -103,8 +103,14 @@ async def test_circuit_half_open_one_probe_and_rolling_window():
             await breaker(redis, env, "failure", waits.index(0))
             assert (await breaker(redis, env, "read"))["state"] == "open"
             await redis.hset(state, "until", "1")
-            assert await breaker(redis, env, "acquire", "final") == 0
-            await breaker(redis, env, "success", "final")
+            batch = [(env, HOST, "acquire", f"job{i}") for i in range(5)]
+            assert await breaker_batch(redis, batch) == [0, 1000, 1000, 1000, 1000]
+            assert all(await breaker_batch(redis, batch))
+            other_success = [(env, HOST, "success", "old"), (env, HOST, "success", "late")]
+            await breaker_batch(redis, other_success)
+            assert (await breaker(redis, env, "read"))["state"] == "half_open"
+            await breaker_batch(redis, [*other_success, (env, HOST, "success", "job0")])
+            assert await breaker_batch(redis, batch) == [0] * 5
             result = await breaker(redis, env, "read")
             assert result["state"] == "closed" and result["failures"] == 0
         finally:

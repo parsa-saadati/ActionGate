@@ -29,10 +29,17 @@ if op=='acquire' then
     if until_ms>0 then
         if probe_until>now then return math.min(1000,probe_until-now) end
         redis.call('HSET',state,'probe',token,'probe_until',now+30000)
+        if ARGV[3]=='batch' then return -1 end
     end
     return 0
 end
-if until_ms>0 and probe~=token then return 0 end
+if until_ms>0 and probe~=token then
+    if op~='success' or not probe then return 0 end
+    for i=3,#ARGV do
+        if ARGV[i]==probe then close() break end
+    end
+    return 0
+end
 if op=='success' then close()
 else
     redis.call('ZADD',errors,now,token)
@@ -67,12 +74,21 @@ async def breaker(redis, uid, operation, token="", *, host=HOST):
 
 
 async def breaker_batch(redis, calls):
-    """Pipeline independent Lua checks. A half-open circuit still grants one probe."""
+    """Coalesce like operations on one circuit. Keep mixed results in original order."""
     if not calls:
         return []
+    uid, host, operation, token = calls[0]
     if len(calls) == 1:
-        uid, host, operation, token = calls[0]
         return [await breaker(redis, uid, operation, token, host=host)]
+    if all(call[:3] == calls[0][:3] for call in calls):
+        if operation == "acquire":
+            wait = await redis.eval(_SCRIPT, 2, *keys(uid, host), operation, str(token), "batch")
+            if wait == -1:  # The first token alone owns the half-open probe.
+                return [0] + [1000] * (len(calls) - 1)
+            return [wait] * len(calls)
+        if operation == "success":
+            await redis.eval(_SCRIPT, 2, *keys(uid, host), operation, *(str(c[3]) for c in calls))
+            return [0] * len(calls)
     async with redis.pipeline(transaction=False) as pipe:
         for uid, host, operation, token in calls:
             pipe.eval(_SCRIPT, 2, *keys(uid, host), operation, str(token))

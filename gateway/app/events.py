@@ -3,10 +3,9 @@
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select, text
 
 from app.core.management import resolve
-from app.models import AuditEvent, EventOutbox
 
 
 def channel(uid):
@@ -18,43 +17,41 @@ PAGE = 512
 
 async def publish(sessions, redis):
     async with sessions.begin() as db:
-        # Keep publishers ordered across worker replicas. A crash before DELETE
+        # Keep publishers ordered across worker replicas. A crash before commit
         # can repeat a frame, so clients also compare the per-action version.
         if not await db.scalar(select(func.pg_try_advisory_xact_lock(18703022))):
             return
-        pending = (
-            select(EventOutbox.event_id)
-            .order_by(EventOutbox.occurred_at, EventOutbox.event_id)
-            .limit(PAGE)
-            .cte()
-            .prefix_with("MATERIALIZED")
-        )
+        # Rollback restores the page if Redis publication fails.
         batch = (
-            await db.scalars(
-                select(AuditEvent)
-                .join(pending, AuditEvent.id == pending.c.event_id)
-                .order_by(AuditEvent.occurred_at, AuditEvent.version)
+            await db.execute(
+                text("""
+            WITH page AS MATERIALIZED (
+                SELECT event_id FROM event_outbox ORDER BY occurred_at,event_id LIMIT :size
+            ), popped AS (
+                DELETE FROM event_outbox o USING page p WHERE o.event_id=p.event_id
+                RETURNING o.event_id
+            )
+            SELECT a.environment_id,json_build_object(
+                'event_id',a.id,'type','action.changed',
+                'occurred_at',to_char(a.occurred_at AT TIME ZONE 'UTC',
+                                      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                'action_id',a.action_id,'version',a.version,'status',a.summary->>'status'
+            )::text AS frame
+            FROM popped p CROSS JOIN LATERAL (
+                SELECT id,environment_id,occurred_at,action_id,version,summary
+                FROM audit_events WHERE id=p.event_id LIMIT 1
+            ) a
+            ORDER BY a.occurred_at,a.version
+        """),
+                {"size": PAGE},
             )
         ).all()
         if not batch:
-            return
+            return False
         async with redis.pipeline(transaction=False) as pipe:
-            for event in batch:
-                frame = {
-                    "event_id": str(event.id),
-                    "type": "action.changed",
-                    "occurred_at": event.occurred_at.astimezone(UTC)
-                    .isoformat()
-                    .replace("+00:00", "Z"),
-                    "action_id": str(event.action_id),
-                    "version": event.version,
-                    "status": event.summary["status"],
-                }
-                pipe.publish(
-                    channel(event.environment_id), json.dumps(frame, separators=(",", ":"))
-                )
+            for uid, frame in batch:
+                pipe.publish(channel(uid), frame)
             await pipe.execute()
-        await db.execute(delete(EventOutbox).where(EventOutbox.event_id.in_([e.id for e in batch])))
         return len(batch) == PAGE
 
 

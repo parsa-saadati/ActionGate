@@ -71,14 +71,18 @@ def _verify(agent: AgentIdentity, headers: dict[str, str], payload: bytes, now: 
         raise PermissionError("unauthorized")
 
 
-def verify_execute(
+def verify_execute(agent, headers, raw, *, now=None, allowed_headers=frozenset()) -> dict:
+    return verify_and_hash(agent, headers, raw, now=now, allowed_headers=allowed_headers)[0]
+
+
+def verify_and_hash(
     agent: AgentIdentity,
     headers: Mapping[str, str],
     raw: bytes,
     *,
     now: int | None = None,
     allowed_headers: frozenset[str] = frozenset(),
-) -> dict:
+) -> tuple[dict, str]:
     fields = _headers(headers)
     _verify(agent, fields, raw, now)
     obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
@@ -111,8 +115,7 @@ def verify_execute(
         ):
             raise ValueError("invalid_request")
     result = request.model_dump(exclude_none=True)
-    rfc8785.dumps(result)
-    return result
+    return result, hashlib.sha256(rfc8785.dumps(result)).hexdigest()
 
 
 def verify_action_read(
