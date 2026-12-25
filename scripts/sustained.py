@@ -78,6 +78,9 @@ def main():
         result["healthy"]
         and not result["transport_errors"]
         and not result["receipt_mismatches"]
+        and not result["invalid_attempts"]
+        and not result["invalid_dispatches"]
+        and not result["invalid_events"]
         and not final["unpublished"]
         and final["stored"]
         == final["accepted"]
@@ -125,7 +128,7 @@ def main():
             indent=2,
         )
     )
-    if not result["kept_up"]:
+    if not result["within_budget"]:
         raise SystemExit(1)
 
 

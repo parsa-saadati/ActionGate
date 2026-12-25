@@ -154,8 +154,25 @@ async def main(rate, duration, connections, drain):
                 row["status"] == "succeeded" and row["amount"] != row["refunded"]
             ):
                 mismatches += 1
+    # Read cumulative counters before the extra consistency checks. Statistics
+    # from other sessions may lag the last commits, so these are diagnostic only.
+    database = await db.fetch("""
+        SELECT relname, n_tup_ins, n_tup_upd, n_tup_hot_upd, seq_tup_read,
+               idx_tup_fetch, analyze_count, autoanalyze_count
+        FROM pg_stat_user_tables WHERE relname IN
+            ('action_requests','dispatch','audit_events','execution_attempts','event_outbox')
+    """)
+    # Uniqueness per action/version plus these checks and the row totals prove
+    # each action has the expected dispatch, attempt and ordered status history.
     stats = await db.fetchrow("""
         SELECT (SELECT count(*) FROM execution_attempts) AS attempts,
+          (SELECT count(*) FROM execution_attempts
+            WHERE attempt_number<>1 OR outcome<>'success') AS invalid_attempts,
+          (SELECT count(*) FROM dispatch WHERE queued_version<>1
+            OR attempt_number<>1 OR status<>'done') AS invalid_dispatches,
+          (SELECT count(*) FROM audit_events WHERE event_type='action.changed'
+            AND (version NOT BETWEEN 1 AND 3 OR summary->>'status' IS DISTINCT FROM
+                (ARRAY['queued','executing','succeeded'])[version])) AS invalid_events,
           (SELECT count(*) FROM dispatch WHERE status='done') AS finished_dispatches,
           (SELECT count(*) FROM audit_events WHERE event_type='action.changed') AS events,
           (SELECT round(avg(latency_ms)::numeric,2)::float FROM execution_attempts)
@@ -169,6 +186,7 @@ async def main(rate, duration, connections, drain):
         json.dumps(
             dict(
                 started_at=epoch,
+                database={r["relname"]: dict(r) for r in database},
                 scheduled=total,
                 sent=sent,
                 missed=missed,
