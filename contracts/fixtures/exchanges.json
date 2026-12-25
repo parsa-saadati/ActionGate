@@ -1,0 +1,329 @@
+[
+  {
+    "op": "execute",
+    "scenario": "approved",
+    "status": 202,
+    "body": {"action_id": "10000000-0000-4000-8000-000000000101", "status": "awaiting_approval"}
+  },
+  {
+    "op": "execute",
+    "scenario": "denied",
+    "status": 403,
+    "body": {"code": "policy_denied", "message": "Denied by policy", "action_id": "10000000-0000-4000-8000-000000000104"}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "response_headers": {"X-ActionGate-Deduplicated": "true"},
+    "status": 200,
+    "body": {
+      "action_id": "10000000-0000-4000-8000-000000000103",
+      "agent_id": "10000000-0000-4000-8000-000000000011",
+      "status": "succeeded",
+      "version": 3,
+      "created_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:00:02Z",
+      "request": {
+        "target_url": "http://chaos-upstream:8000/api/refunds",
+        "method": "POST",
+        "body": {"amount": 80, "currency": "USD"},
+        "idempotency_key": "refund-3"
+      },
+      "policy_decision": "ALLOW",
+      "response_status_code": 200,
+      "response_body": {"refunded": 80},
+      "attempts": [
+        {"attempt_number": 1, "started_at": "2026-01-01T00:00:01Z", "latency_ms": 87, "upstream_status_code": 200, "outcome": "success"}
+      ]
+    }
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "status": 409,
+    "body": {"code": "in_flight", "message": "Action already queued", "action_id": "10000000-0000-4000-8000-000000000103"}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "status": 409,
+    "body": {"code": "payload_mismatch", "message": "Key already used for a different payload", "action_id": "10000000-0000-4000-8000-000000000103"},
+    "request": {
+      "target_url": "http://chaos-upstream:8000/api/refunds",
+      "method": "POST",
+      "body": {"amount": 81, "currency": "USD"},
+      "idempotency_key": "refund-3"
+    }
+  },
+  {
+    "op": "execute",
+    "scenario": "unconfirmed",
+    "status": 409,
+    "body": {"code": "outcome_unknown", "message": "Reconcile before retrying", "action_id": "10000000-0000-4000-8000-000000000105"}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "status": 422,
+    "body": {"code": "invalid_request", "message": "Missing Idempotency-Key header"},
+    "request_headers": {}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "status": 401,
+    "body": {"code": "unauthorized", "message": "Invalid or expired signature"}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "request": {
+      "target_url": "https://outside.example.invalid/api/refunds",
+      "method": "POST",
+      "body": {"amount": 80, "currency": "USD"},
+      "idempotency_key": "outside-1"
+    },
+    "status": 403,
+    "body": {"code": "target_forbidden", "message": "Target outside the permitted environment"}
+  },
+  {
+    "op": "execute",
+    "scenario": "allowed",
+    "status": 429,
+    "body": {"code": "rate_limited", "message": "Request limit reached"},
+    "response_headers": {"Retry-After": "60"}
+  },
+  {
+    "op": "listActions",
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "action_id": "10000000-0000-4000-8000-000000000101",
+          "agent_id": "10000000-0000-4000-8000-000000000011",
+          "status": "succeeded",
+          "version": 4,
+          "created_at": "2026-01-01T00:00:00Z",
+          "completed_at": "2026-01-01T00:00:03Z",
+          "request": {
+            "target_url": "http://chaos-upstream:8000/api/refunds",
+            "method": "POST",
+            "body": {"amount": 150, "currency": "USD"},
+            "idempotency_key": "shared-150"
+          },
+          "policy_decision": "REQUIRE_APPROVAL",
+          "matched_policy_id": "10000000-0000-4000-8000-000000000031",
+          "response_status_code": 200,
+          "response_body": {"refunded": 150},
+          "attempts": [
+            {"attempt_number": 1, "started_at": "2026-01-01T00:00:02Z", "latency_ms": 87, "upstream_status_code": 200, "outcome": "success"}
+          ]
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "op": "getAction",
+    "status": 200,
+    "body": {
+      "action_id": "10000000-0000-4000-8000-000000000101",
+      "agent_id": "10000000-0000-4000-8000-000000000011",
+      "status": "succeeded",
+      "version": 4,
+      "created_at": "2026-01-01T00:00:00Z",
+      "completed_at": "2026-01-01T00:00:03Z",
+      "request": {
+        "target_url": "http://chaos-upstream:8000/api/refunds",
+        "method": "POST",
+        "body": {"amount": 150, "currency": "USD"},
+        "idempotency_key": "shared-150"
+      },
+      "policy_decision": "REQUIRE_APPROVAL",
+      "matched_policy_id": "10000000-0000-4000-8000-000000000031",
+      "response_status_code": 200,
+      "response_body": {"refunded": 150},
+      "attempts": [
+        {"attempt_number": 1, "started_at": "2026-01-01T00:00:02Z", "latency_ms": 87, "upstream_status_code": 200, "outcome": "success"}
+      ]
+    }
+  },
+  {
+    "op": "getAction",
+    "caller_environment": "10000000-0000-4000-8000-000000000002",
+    "requested_id": "10000000-0000-4000-8000-000000000101",
+    "status": 404,
+    "body": {"code": "not_found", "message": "Action not found"}
+  },
+  {
+    "op": "listPolicies",
+    "status": 200,
+    "body": [
+      {
+        "id": "10000000-0000-4000-8000-000000000031",
+        "rule": {
+          "name": "refund-high-value-guard",
+          "priority": 10,
+          "match": {
+            "method": "POST",
+            "target_pattern": "*/api/refunds*",
+            "conditions": [
+              {"field": "body.amount", "op": "gt", "value": 100}
+            ]
+          },
+          "effect": "REQUIRE_APPROVAL",
+          "approval_ttl_minutes": 60
+        }
+      }
+    ]
+  },
+  {
+    "op": "createPolicy",
+    "request": {
+      "name": "refund-high-value-guard",
+      "priority": 10,
+      "match": {
+        "method": "POST",
+        "target_pattern": "*/api/refunds*",
+        "conditions": [
+          {"field": "body.amount", "op": "gt", "value": 100}
+        ]
+      },
+      "effect": "REQUIRE_APPROVAL",
+      "approval_ttl_minutes": 60
+    },
+    "status": 201,
+    "body": {
+      "id": "10000000-0000-4000-8000-000000000031",
+      "rule": {
+        "name": "refund-high-value-guard",
+        "priority": 10,
+        "match": {
+          "method": "POST",
+          "target_pattern": "*/api/refunds*",
+          "conditions": [
+            {"field": "body.amount", "op": "gt", "value": 100}
+          ]
+        },
+        "effect": "REQUIRE_APPROVAL",
+        "approval_ttl_minutes": 60
+      }
+    }
+  },
+  {
+    "op": "updatePolicy",
+    "request": {"priority": 20},
+    "status": 200,
+    "body": {
+      "id": "10000000-0000-4000-8000-000000000031",
+      "rule": {
+        "name": "refund-high-value-guard",
+        "priority": 20,
+        "match": {
+          "method": "POST",
+          "target_pattern": "*/api/refunds*",
+          "conditions": [
+            {"field": "body.amount", "op": "gt", "value": 100}
+          ]
+        },
+        "effect": "REQUIRE_APPROVAL",
+        "approval_ttl_minutes": 60
+      }
+    }
+  },
+  {
+    "op": "dryRunPolicy",
+    "request": {
+      "target_url": "http://chaos-upstream:8000/api/refunds",
+      "method": "POST",
+      "body": {"amount": 150, "currency": "USD"},
+      "idempotency_key": "shared-150"
+    },
+    "status": 200,
+    "body": {"effect": "REQUIRE_APPROVAL", "matched_policy_id": "10000000-0000-4000-8000-000000000031", "approval_ttl_minutes": 60}
+  },
+  {
+    "op": "listApprovals",
+    "status": 200,
+    "body": [
+      {"id": "10000000-0000-4000-8000-000000000201", "action_id": "10000000-0000-4000-8000-000000000101", "status": "pending", "expires_at": "2026-01-01T01:00:00Z"}
+    ]
+  },
+  {
+    "op": "approve",
+    "status": 200,
+    "body": {"id": "10000000-0000-4000-8000-000000000201", "action_id": "10000000-0000-4000-8000-000000000101", "status": "approved", "expires_at": "2026-01-01T01:00:00Z", "decided_at": "2026-01-01T00:00:01Z", "reviewer_name": "demo-operator"}
+  },
+  {
+    "op": "reject",
+    "status": 200,
+    "body": {"id": "10000000-0000-4000-8000-000000000209", "action_id": "10000000-0000-4000-8000-000000000109", "status": "rejected", "expires_at": "2026-01-01T01:00:00Z", "decided_at": "2026-01-01T00:00:01Z", "reviewer_name": "demo-operator"}
+  },
+  {
+    "op": "approve",
+    "status": 409,
+    "body": {"code": "approval_closed", "message": "Approval expired"}
+  },
+  {
+    "op": "listDeadLetters",
+    "status": 200,
+    "body": [
+      {
+        "id": "10000000-0000-4000-8000-000000000307",
+        "action_id": "10000000-0000-4000-8000-000000000107",
+        "failure_reason": "confirmed_unavailable",
+        "last_payload": {"amount": 80, "currency": "USD"},
+        "replay_count": 0,
+        "created_at": "2026-01-01T00:00:02Z"
+      }
+    ]
+  },
+  {
+    "op": "replay",
+    "request": {
+      "body": {"amount": 150, "currency": "USD"}
+    },
+    "request_headers": {"Idempotency-Key": "refund-8"},
+    "status": 202,
+    "body": {"action_id": "10000000-0000-4000-8000-000000000108", "status": "awaiting_approval"}
+  },
+  {
+    "op": "listCircuits",
+    "status": 200,
+    "body": [
+      {"host": "chaos-upstream", "state": "open", "failures": 5, "open_until": "2026-01-01T00:00:30Z"}
+    ]
+  },
+  {
+    "op": "resetCircuit",
+    "status": 200,
+    "body": {"host": "chaos-upstream", "state": "closed", "failures": 0}
+  },
+  {
+    "op": "getMetrics",
+    "status": 200,
+    "body": {"total_actions": 4, "pending_approvals": 0, "dlq_size": 1, "outcome_unknown": 1}
+  },
+  {
+    "op": "runScenario",
+    "request": {"scenario": "high_refund"},
+    "status": 202,
+    "body": {
+      "action_ids": [
+        "10000000-0000-4000-8000-000000000101"
+      ]
+    }
+  },
+  {
+    "op": "createSandbox",
+    "response_headers": {"Set-Cookie": "ag_session=demo_fixture_only; Path=/; HttpOnly; Secure; SameSite=Lax"},
+    "status": 201,
+    "body": {"environment_id": "10000000-0000-4000-8000-000000000001", "expires_at": "2026-01-01T02:00:00Z", "max_rpm": 100}
+  },
+  {
+    "op": "getSandbox",
+    "status": 200,
+    "body": {"environment_id": "10000000-0000-4000-8000-000000000001", "expires_at": "2026-01-01T02:00:00Z", "max_rpm": 100}
+  },
+  {"op": "endSandbox", "status": 204}
+]

@@ -1,0 +1,288 @@
+{
+  "name": "ActionGate · Submit and follow",
+  "active": false,
+  "nodes": [
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000000",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000001",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now()/1000));\nconst key = $input.first().json.request_id || $env.AG_REQUEST_KEY || crypto.randomUUID();\nconst raw = JSON.stringify({target_url:$env.AG_TARGET,method:'POST',body:{amount:$input.first().json.amount ?? 80,currency:'USD'},idempotency_key:key});\nconst sig = crypto.createHmac('sha256',$env.AG_SECRET).update(ts+'.'+raw).digest('hex');\nreturn [{json:{key,raw,ts,sig}}];"
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000002",
+      "name": "Execute",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.AG_URL + '/v1/execute' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Agent-Id",
+              "value": "={{ $env.AG_AGENT_ID }}"
+            },
+            {
+              "name": "X-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Signature-256",
+              "value": "={{ $json.sig }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000003",
+      "name": "Check again",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        600,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "typeValidation": "strict",
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "id": "b34a46b2-a0dc-46da-9a11-238dd5844211",
+              "leftValue": "={{ $runIndex < 5 && !!$json.action_id && (['queued','executing','awaiting_approval'].includes($json.status) || $json.code === 'in_flight') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000004",
+      "name": "Pause",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        -120
+      ],
+      "parameters": {
+        "amount": 1,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000005",
+      "name": "Sign status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ts = String(Math.floor(Date.now()/1000));\nconst id = $input.first().json.action_id;\nif (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Bad action id');\nconst path = '/v1/actions/'+id;\nconst sig = crypto.createHmac('sha256',$env.AG_SECRET).update(ts+'.GET.'+path).digest('hex');\nreturn [{json:{path,ts,sig}}];"
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000006",
+      "name": "Read status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.AG_URL + $json.path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Agent-Id",
+              "value": "={{ $env.AG_AGENT_ID }}"
+            },
+            {
+              "name": "X-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Signature-256",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "44679730-f5a4-4aeb-821f-000000000007",
+      "name": "Result",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        800,
+        160
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Execute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute": {
+      "main": [
+        [
+          {
+            "node": "Check again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check again": {
+      "main": [
+        [
+          {
+            "node": "Pause",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause": {
+      "main": [
+        [
+          {
+            "node": "Sign status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign status": {
+      "main": [
+        [
+          {
+            "node": "Read status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read status": {
+      "main": [
+        [
+          {
+            "node": "Check again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

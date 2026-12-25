@@ -1,0 +1,113 @@
+name: actiongate
+
+x-db: &db
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-actiongate}
+  POSTGRES_DB: ${POSTGRES_DB:-actiongate}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-actiongate-only}
+
+x-backend: &backend
+  build: ./gateway
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-actiongate}
+      POSTGRES_DB: ${POSTGRES_DB:-actiongate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-actiongate-only}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-56379}:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  chaos-upstream:
+    build: ./chaos-upstream
+    environment:
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-local-chaos-only}
+      CHAOS_DEMO_ID: "10000000-0000-4000-8000-000000000001"
+    ports:
+      - "127.0.0.1:${CHAOS_PORT:-18000}:8000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  gateway-init:
+    <<: *backend
+    environment: *db
+    command: ["sh", "-ec", "alembic upgrade head && python -m app.seed"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  gateway:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: gateway/console.Dockerfile
+    environment:
+      <<: *db
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      ACTIONGATE_DEMO_KEY_1: ${ACTIONGATE_DEMO_KEY_1:-local-only-example-1}
+      ACTIONGATE_DEMO_KEY_2: ${ACTIONGATE_DEMO_KEY_2:-local-only-example-2}
+      AG_ORIGIN: ${AG_ORIGIN:-http://127.0.0.1:18080}
+      SANDBOX_ENABLED: ${SANDBOX_ENABLED:-true}
+      SANDBOX_SECONDS: ${SANDBOX_SECONDS:-7200}
+      SANDBOX_RPM: ${SANDBOX_RPM:-100}
+    depends_on:
+      gateway-init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-18080}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    <<: *backend
+    environment:
+      <<: *db
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-local-chaos-only}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      AG_MAX_ATTEMPTS: ${AG_MAX_ATTEMPTS:-3}
+      AG_BACKOFF_MS: ${AG_BACKOFF_MS:-500}
+      AG_BACKOFF_CAP_MS: ${AG_BACKOFF_CAP_MS:-10000}
+      AG_HOSTED_RETENTION_SECONDS: ${AG_HOSTED_RETENTION_SECONDS:-0}
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      gateway-init: {condition: service_completed_successfully}
+      chaos-upstream: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+volumes:
+  pgdata:

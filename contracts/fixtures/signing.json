@@ -1,0 +1,11 @@
+{
+  "test_secret": "PUBLIC-TEST-KEY-ONLY",
+  "timestamp": "1767225600",
+  "agent_id": "10000000-0000-4000-8000-000000000011",
+  "raw_body": "{\"target_url\":\"http://chaos-upstream:8000/api/refunds\",\"method\":\"POST\",\"body\":{\"amount\":150,\"currency\":\"USD\"},\"idempotency_key\":\"shared-150\"}",
+  "execute_signature": "51a273d37dd3ae76155c0ee8b3d3702934cbbf7e98eede867d1acfc38c35ecff",
+  "get_path": "/v1/actions/10000000-0000-4000-8000-000000000101",
+  "get_signature": "8052eea4bd27f67bdb89756e6c4271f3fc824f95752c321cfc158177d279d7e7",
+  "canonical_request": "{\"body\":{\"amount\":150,\"currency\":\"USD\"},\"headers\":{},\"idempotency_key\":\"shared-150\",\"method\":\"POST\",\"target_url\":\"http://chaos-upstream:8000/api/refunds\"}",
+  "payload_sha256": "f705661d02852b1d61752b7c3c5b4f7e37dd66cb60f3b56d7a1d2e0081e4bb89"
+}

@@ -1,0 +1,17 @@
+id: 10000000-0000-4000-8000-000000001010
+event: action.changed
+data: {"event_id":"10000000-0000-4000-8000-000000001010","type":"action.changed","occurred_at":"2026-01-01T00:00:00Z","action_id":"10000000-0000-4000-8000-000000000101","version":1,"status":"awaiting_approval"}
+
+id: 10000000-0000-4000-8000-000000001011
+event: action.changed
+data: {"event_id":"10000000-0000-4000-8000-000000001011","type":"action.changed","occurred_at":"2026-01-01T00:00:01Z","action_id":"10000000-0000-4000-8000-000000000101","version":2,"status":"queued"}
+
+id: 10000000-0000-4000-8000-000000001012
+event: action.changed
+data: {"event_id":"10000000-0000-4000-8000-000000001012","type":"action.changed","occurred_at":"2026-01-01T00:00:02Z","action_id":"10000000-0000-4000-8000-000000000101","version":3,"status":"executing"}
+
+id: 10000000-0000-4000-8000-000000001013
+event: action.changed
+data: {"event_id":"10000000-0000-4000-8000-000000001013","type":"action.changed","occurred_at":"2026-01-01T00:00:03Z","action_id":"10000000-0000-4000-8000-000000000101","version":4,"status":"succeeded"}
+
+: end of fixture

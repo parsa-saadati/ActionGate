@@ -1,0 +1,15 @@
+*
+!console/
+!gateway/
+gateway/*
+!gateway/app/
+!gateway/pyproject.toml
+!gateway/uv.lock
+console/node_modules/
+console/dist/
+console/test-results/
+console/playwright-report/
+**/__pycache__/
+**/.env*
+**/*.pem
+**/*.key

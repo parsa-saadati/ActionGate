@@ -1,0 +1,579 @@
+openapi: 3.1.0
+info:
+  title: ActionGate
+  version: 1.0.0
+  description: |
+    Contract for v1. A 202 acknowledges durable admission. Poll the action for its outcome.
+    All identifiers are scoped on the server. An operator session is limited to one environment.
+    See README.md for signature bytes, state transitions, retry and isolation rules.
+servers:
+  - url: /
+security:
+  - Operator: []
+paths:
+  /v1/execute:
+    post:
+      operationId: execute
+      summary: Submit a signed action
+      security: [{Agent: [], Timestamp: [], Signature: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Required for POST, PUT, PATCH and DELETE targets. Must match the signed idempotency_key.
+          schema: {$ref: '#/components/schemas/Key'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Execute'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '200':
+          description: Saved terminal snapshot for a repeat request
+          headers:
+            X-ActionGate-Deduplicated:
+              required: true
+              schema: {type: string, const: 'true'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Action'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/actions:
+    get:
+      operationId: listActions
+      parameters:
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/Status'}}
+        - {name: agent_id, in: query, schema: {$ref: '#/components/schemas/Id'}}
+        - {name: policy_decision, in: query, schema: {$ref: '#/components/schemas/Effect'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Newest first within the current environment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Action'}}
+                  next_cursor: {type: [string, 'null']}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/actions/stream:
+    get:
+      operationId: streamActions
+      parameters:
+        - {name: Last-Event-ID, in: header, schema: {$ref: '#/components/schemas/Id'}}
+      responses:
+        '200':
+          description: SSE frames. Each data line is one Event. Refresh snapshots on reconnect.
+          content:
+            text/event-stream:
+              schema: {type: string}
+              x-data-schema: {$ref: '#/components/schemas/Event'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/actions/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getAction
+      description: An agent may only read its own actions. Operators may read actions in their environment.
+      security: [{Agent: [], Timestamp: [], Signature: []}, {Operator: []}]
+      responses:
+        '200':
+          description: Current action including ordered attempts
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Action'}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/policies:
+    get:
+      operationId: listPolicies
+      responses:
+        '200':
+          description: Policies in evaluation order
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Policy'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyInput'}
+      responses:
+        '201': {$ref: '#/components/responses/Policy'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/policies/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    patch:
+      operationId: updatePolicy
+      description: Replace supplied top-level fields, then validate the entire policy.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyFields'}
+      responses:
+        '200': {$ref: '#/components/responses/Policy'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/policies/dry-run:
+    post:
+      operationId: dryRunPolicy
+      description: Evaluate without reserving keys, enqueuing jobs or sending requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TargetRequest'}
+      responses:
+        '200':
+          description: Matched rule or default
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Decision'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/approvals:
+    get:
+      operationId: listApprovals
+      responses:
+        '200':
+          description: Pending approval tasks
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Approval'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/approvals/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: approve
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Reviewed'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/approvals/{id}/reject:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: reject
+      requestBody: {$ref: '#/components/requestBodies/Review'}
+      responses:
+        '200': {$ref: '#/components/responses/Reviewed'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/dlq:
+    get:
+      operationId: listDeadLetters
+      responses:
+        '200':
+          description: Confirmed failures eligible for operator review
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/DeadLetter'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/dlq/{id}/replay:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: replay
+      description: Create a linked action. Re-evaluate policy even if the body is unchanged.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {$ref: '#/components/schemas/Key'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                body: {type: object, description: Omit to use the original body}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/circuits:
+    get:
+      operationId: listCircuits
+      responses:
+        '200':
+          description: Per-host circuits in the active environment
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Circuit'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/circuits/{host}/reset:
+    post:
+      operationId: resetCircuit
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: string, format: hostname}}
+      responses:
+        '200':
+          description: Updated circuit
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Circuit'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/metrics:
+    get:
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Current environment only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total_actions, pending_approvals, dlq_size, outcome_unknown]
+                properties:
+                  total_actions: {type: integer, minimum: 0}
+                  pending_approvals: {type: integer, minimum: 0}
+                  dlq_size: {type: integer, minimum: 0}
+                  outcome_unknown: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/chaos/run-scenario:
+    post:
+      operationId: runScenario
+      description: Demo only. The server selects a fixed simulator and a session-owned demo agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scenario]
+              additionalProperties: false
+              properties:
+                scenario: {enum: [success, high_refund, rate_limit, unavailable, timeout, lost_response, circuit_trip]}
+      responses:
+        '202':
+          description: Track the generated actions through the action API
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [action_ids]
+                properties:
+                  action_ids: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Id'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/sandbox/session:
+    post:
+      operationId: createSandbox
+      summary: Start a temporary environment in demo mode
+      security: []
+      responses:
+        '201':
+          description: New session. The cookie is opaque and must not be copied into event data.
+          headers:
+            Set-Cookie: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      operationId: getSandbox
+      responses:
+        '200':
+          description: Current demo session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: endSandbox
+      responses:
+        '204': {description: Revoke the session and schedule cleanup}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    Agent: {type: apiKey, in: header, name: X-Agent-Id, description: Agent UUID}
+    Timestamp: {type: apiKey, in: header, name: X-Timestamp, description: Unix seconds in decimal}
+    Signature: {type: apiKey, in: header, name: X-Signature-256, description: Lowercase hex HMAC-SHA256}
+    Operator: {type: apiKey, in: cookie, name: ag_session, description: Server-issued operator or demo session}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+  requestBodies:
+    Review:
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              note: {type: string, maxLength: 1000}
+  responses:
+    Accepted:
+      description: Atomically admitted, not yet complete
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Receipt'}
+    Reviewed:
+      description: Review decision saved
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Approval'}
+    Policy:
+      description: Saved policy
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Policy'}
+    Error:
+      description: Gateway error. Never copy secrets or upstream raw errors here.
+      headers:
+        Retry-After: {schema: {type: integer, minimum: 0}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Id: {type: string, format: uuid}
+    Time: {type: string, format: date-time, pattern: 'Z$'}
+    Key: {type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$'}
+    Method: {type: string, enum: [GET, POST, PUT, PATCH, DELETE]}
+    Effect: {type: string, enum: [ALLOW, DENY, REQUIRE_APPROVAL]}
+    Status:
+      type: string
+      enum: [queued, awaiting_approval, executing, succeeded, failed_fast, dlq, rejected, expired, outcome_unknown]
+      x-transitions:
+        queued: [executing, expired]
+        awaiting_approval: [queued, rejected, expired]
+        executing: [succeeded, failed_fast, queued, dlq, outcome_unknown]
+        outcome_unknown: [succeeded, dlq]
+        succeeded: []
+        failed_fast: []
+        dlq: []
+        rejected: []
+        expired: []
+    TargetRequest:
+      type: object
+      required: [target_url, method, body]
+      additionalProperties: false
+      properties:
+        target_url: {type: string, format: uri, pattern: '^https?://'}
+        method: {$ref: '#/components/schemas/Method'}
+        headers:
+          type: object
+          propertyNames: {pattern: '^[a-z0-9-]+$'}
+          additionalProperties: {type: string, pattern: '^[^\r\n]*$'}
+          default: {}
+        body: {type: object}
+        idempotency_key: {$ref: '#/components/schemas/Key'}
+    Execute:
+      allOf:
+        - {$ref: '#/components/schemas/TargetRequest'}
+        - if: {properties: {method: {enum: [POST, PUT, PATCH, DELETE]}}}
+          then: {required: [idempotency_key]}
+    Receipt:
+      type: object
+      required: [action_id, status]
+      additionalProperties: false
+      properties:
+        action_id: {$ref: '#/components/schemas/Id'}
+        status: {enum: [queued, awaiting_approval]}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      x-http-status:
+        '401': [unauthorized, session_expired]
+        '403': [forbidden, target_forbidden, policy_denied]
+        '404': [not_found]
+        '409': [in_flight, payload_mismatch, outcome_unknown, approval_closed, replay_blocked]
+        '422': [invalid_request]
+        '429': [rate_limited]
+        '503': [unavailable]
+      properties:
+        code:
+          enum: [unauthorized, session_expired, forbidden, target_forbidden, policy_denied,
+                 not_found, in_flight, payload_mismatch, outcome_unknown, approval_closed,
+                 replay_blocked, invalid_request, rate_limited, unavailable]
+        message: {type: string, minLength: 1}
+        action_id: {$ref: '#/components/schemas/Id'}
+    Attempt:
+      type: object
+      additionalProperties: false
+      required: [attempt_number, started_at, latency_ms, outcome]
+      properties:
+        attempt_number: {type: integer, minimum: 1}
+        started_at: {$ref: '#/components/schemas/Time'}
+        latency_ms: {type: number, minimum: 0}
+        upstream_status_code: {type: integer, minimum: 100, maximum: 599}
+        outcome: {enum: [success, permanent_failure, retryable_failure, uncertain]}
+        next_retry_at: {$ref: '#/components/schemas/Time'}
+      if: {properties: {outcome: {enum: [success, permanent_failure]}}}
+      then: {not: {required: [next_retry_at]}}
+    Action:
+      type: object
+      additionalProperties: false
+      required: [action_id, agent_id, status, version, created_at, request, policy_decision, attempts]
+      properties:
+        action_id: {$ref: '#/components/schemas/Id'}
+        agent_id: {$ref: '#/components/schemas/Id'}
+        status: {$ref: '#/components/schemas/Status'}
+        version: {type: integer, minimum: 1}
+        created_at: {$ref: '#/components/schemas/Time'}
+        completed_at: {$ref: '#/components/schemas/Time'}
+        request: {$ref: '#/components/schemas/TargetRequest'}
+        policy_decision: {$ref: '#/components/schemas/Effect'}
+        matched_policy_id: {$ref: '#/components/schemas/Id'}
+        replay_of: {$ref: '#/components/schemas/Id'}
+        response_status_code: {type: integer, minimum: 100, maximum: 599}
+        response_body: {}
+        gateway_overhead_ms: {type: number, minimum: 0}
+        attempts: {type: array, items: {$ref: '#/components/schemas/Attempt'}}
+      allOf:
+        - if: {properties: {status: {enum: [succeeded, failed_fast, dlq, rejected, expired]}}}
+          then: {required: [completed_at]}
+          else: {not: {required: [completed_at]}}
+        - if: {properties: {status: {const: awaiting_approval}}}
+          then: {properties: {policy_decision: {const: REQUIRE_APPROVAL}}}
+        - if: {properties: {policy_decision: {const: DENY}}}
+          then: {properties: {status: {const: rejected}}}
+        - if: {properties: {status: {enum: [awaiting_approval, rejected]}}}
+          then: {properties: {attempts: {maxItems: 0}}}
+        - if: {properties: {status: {enum: [succeeded, failed_fast, dlq, outcome_unknown]}}}
+          then: {properties: {attempts: {minItems: 1}}}
+        - if: {properties: {status: {const: rejected}}}
+          then: {properties: {policy_decision: {enum: [DENY, REQUIRE_APPROVAL]}}}
+    Condition:
+      type: object
+      required: [field, op, value]
+      additionalProperties: false
+      properties:
+        field: {type: string, pattern: '^body(\.[A-Za-z0-9_-]+)+$'}
+        op: {enum: [eq, ne, gt, gte, lt, lte]}
+        value: {type: [string, number, boolean, 'null']}
+    PolicyFields:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1}
+        priority: {type: integer, minimum: 0}
+        is_active: {type: boolean, default: true}
+        match:
+          type: object
+          required: [method, target_pattern, conditions]
+          additionalProperties: false
+          properties:
+            method: {$ref: '#/components/schemas/Method'}
+            target_pattern: {type: string, minLength: 1}
+            conditions: {type: array, items: {$ref: '#/components/schemas/Condition'}}
+        effect: {$ref: '#/components/schemas/Effect'}
+        approval_ttl_minutes: {type: integer, minimum: 1}
+    PolicyInput:
+      allOf:
+        - {$ref: '#/components/schemas/PolicyFields'}
+        - required: [name, priority, match, effect]
+          if: {properties: {effect: {const: REQUIRE_APPROVAL}}}
+          then: {required: [approval_ttl_minutes]}
+    Policy:
+      type: object
+      required: [id, rule]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        rule: {$ref: '#/components/schemas/PolicyInput'}
+    Decision:
+      type: object
+      required: [effect]
+      additionalProperties: false
+      properties:
+        effect: {$ref: '#/components/schemas/Effect'}
+        matched_policy_id: {$ref: '#/components/schemas/Id'}
+        approval_ttl_minutes: {type: integer, minimum: 1}
+      if: {properties: {effect: {const: REQUIRE_APPROVAL}}}
+      then: {required: [matched_policy_id, approval_ttl_minutes]}
+    Approval:
+      type: object
+      required: [id, action_id, status, expires_at]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        action_id: {$ref: '#/components/schemas/Id'}
+        status: {enum: [pending, approved, rejected, expired]}
+        expires_at: {$ref: '#/components/schemas/Time'}
+        decided_at: {$ref: '#/components/schemas/Time'}
+        reviewer_name: {type: string}
+        review_note: {type: string}
+      if: {properties: {status: {enum: [approved, rejected]}}}
+      then: {required: [reviewer_name, decided_at]}
+    DeadLetter:
+      type: object
+      required: [id, action_id, failure_reason, last_payload, replay_count, created_at]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        action_id: {$ref: '#/components/schemas/Id'}
+        failure_reason: {type: string}
+        last_payload: {type: object}
+        replay_count: {type: integer, minimum: 0}
+        created_at: {$ref: '#/components/schemas/Time'}
+        resolved_at: {$ref: '#/components/schemas/Time'}
+    Circuit:
+      type: object
+      required: [host, state, failures]
+      additionalProperties: false
+      properties:
+        host: {type: string, format: hostname}
+        state: {enum: [closed, open, half_open]}
+        failures: {type: integer, minimum: 0}
+        open_until: {$ref: '#/components/schemas/Time'}
+      if: {properties: {state: {const: open}}}
+      then: {required: [open_until]}
+    Session:
+      type: object
+      required: [environment_id, expires_at, max_rpm]
+      additionalProperties: false
+      properties:
+        environment_id: {$ref: '#/components/schemas/Id'}
+        expires_at: {$ref: '#/components/schemas/Time'}
+        max_rpm: {type: integer, minimum: 1}
+    Event:
+      description: Committed state notification. No raw target request, credentials or response.
+      type: object
+      required: [event_id, type, occurred_at, action_id, version, status]
+      additionalProperties: false
+      properties:
+        event_id: {$ref: '#/components/schemas/Id'}
+        type: {const: action.changed}
+        occurred_at: {$ref: '#/components/schemas/Time'}
+        action_id: {$ref: '#/components/schemas/Id'}
+        version: {type: integer, minimum: 1}
+        status: {$ref: '#/components/schemas/Status'}
+    WorkItem:
+      description: Internal dispatch reference. The worker must re-read the queued version and ownership.
+      type: object
+      additionalProperties: false
+      required: [environment_id, action_id, queued_version, attempt_number, not_before]
+      properties:
+        environment_id: {$ref: '#/components/schemas/Id'}
+        action_id: {$ref: '#/components/schemas/Id'}
+        queued_version: {type: integer, minimum: 1}
+        attempt_number: {type: integer, minimum: 1}
+        not_before: {$ref: '#/components/schemas/Time'}
+    TargetCapability:
+      description: Trusted configuration for an operation, never supplied on the public request.
+      type: object
+      additionalProperties: false
+      required: [origin, method, path, supports_idempotency]
+      properties:
+        origin: {type: string, format: uri}
+        method: {$ref: '#/components/schemas/Method'}
+        path: {type: string, pattern: '^/'}
+        supports_idempotency: {type: boolean}
+        key_header: {type: string, pattern: '^[A-Za-z0-9-]+$'}
+        retention_seconds: {type: integer, minimum: 1}
+      if: {properties: {supports_idempotency: {const: true}}}
+      then: {required: [key_header, retention_seconds]}
+      else: {not: {anyOf: [{required: [key_header]}, {required: [retention_seconds]}]}}
