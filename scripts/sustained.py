@@ -110,8 +110,13 @@ def main():
         if args.seconds * 0.5 <= p["seconds"] <= args.seconds + 0.5
     ]
     result["tail_backlog_change"] = tail[-1] - tail[0] if tail else None
+    result["peak_unpublished"] = max(p["unpublished"] for p in result["samples"])
+    # One second of expected event production at the offered rate. Draining
+    # a large outbox after the load stops must not mask a stalled relay.
+    result["outbox_within_budget"] = result["peak_unpublished"] <= 3 * args.rate
     result["within_budget"] = (
         result["kept_up"]
+        and result["outbox_within_budget"]
         and result["receipt_ms"]["p95"] < 200
         and not result["written_late"]
         and len(tail) >= 2

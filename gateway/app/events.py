@@ -21,14 +21,17 @@ async def publish(sessions, redis):
         # can repeat a frame, so clients also compare the per-action version.
         if not await db.scalar(select(func.pg_try_advisory_xact_lock(18703022))):
             return
-        # Rollback restores the page if Redis publication fails.
+        # Lock and consume physical row locations in the same statement only.
+        # Avoid joining every queued event against the page when table estimates
+        # lag a burst. Rollback restores the page if Redis publication fails.
         batch = (
             await db.execute(
                 text("""
-            WITH page AS MATERIALIZED (
-                SELECT event_id FROM event_outbox ORDER BY occurred_at,event_id LIMIT :size
-            ), popped AS (
-                DELETE FROM event_outbox o USING page p WHERE o.event_id=p.event_id
+            WITH popped AS (
+                DELETE FROM event_outbox o WHERE o.ctid = ANY(ARRAY(
+                    SELECT ctid FROM event_outbox
+                    ORDER BY occurred_at,event_id LIMIT :size FOR UPDATE
+                ))
                 RETURNING o.event_id
             )
             SELECT a.environment_id,json_build_object(
