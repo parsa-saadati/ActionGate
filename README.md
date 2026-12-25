@@ -1,14 +1,41 @@
 # ActionGate
 
-[فارسی](README.fa.md) · [Walkthrough](docs/ActionGate-v1-demo.mp4) · [API contract](contracts/openapi.yaml) · [Deployment](docs/DEPLOYMENT.md) · [Benchmark](BENCHMARK.md)
+[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Load test](docs/BURST.md)
 
-ActionGate is a self-hosted gateway for agent actions. It checks signed requests against versioned policies, pauses sensitive operations for human review and records each execution attempt.
+A refund succeeds, then the connection drops. The agent sees a timeout. A second attempt with a new key could pay the customer twice.
 
-The included destination is a refund simulator. You can interrupt responses, inject outages and inspect how a replay changes the decision. No money moves and no external API account is required.
+ActionGate is a self-hosted gateway that checks signed actions against your policies, holds sensitive ones for review and records each attempt. When a reply is lost, the worker can recover a verified result under the original key. If the destination cannot confirm the outcome, ActionGate blocks replay until you reconcile it.
 
-[![An operator edits an $80 dead letter to $150, triggering a new approval before the replay succeeds](docs/replay.gif)](docs/ActionGate-v1-demo.mp4)
+https://github.com/user-attachments/assets/4714e43e-af8a-4d59-85b5-a660e79892f2
 
-**[Watch the 77-second walkthrough](docs/ActionGate-v1-demo.mp4?raw=1)** · Persian captions · 00:05 policy and approval · 00:30 response loss · 00:39 outage and replay · 01:08 history
+[Download the full-resolution MP4](docs/ActionGate.mp4?raw=1) · 2 min 09 s · Persian captions and sound effects
+
+| Time | Walkthrough |
+| --- | --- |
+| 00:00 | Why a timeout can lead to a duplicate refund |
+| 00:16 | Review a $176 request in the console |
+| 00:47 | Recover a reply after the connection drops |
+| 00:57 | Inspect failed attempts, edit the amount and review the replay |
+| 01:35 | Follow 5,000 signed requests through the queue |
+| 02:01 | Connect a fulfillment service |
+
+## What happens when 5,000 requests arrive together?
+
+We opened 5,000 connections in Docker and wrote all signed requests in **87 ms**. The first run returned 313 HTTP 503s. After grouping database writes with the same worker count, all 5,000 requests received receipts. The simulator recorded one operation per unique key.
+
+| Workload | HTTP responses | Completed operations | Time to drain |
+| --- | --- | ---: | ---: |
+| 5,000 unique keys | 5,000 accepted | 5,000 | 22.66 s |
+| 1,000 repeats among 5,000 | 4,000 accepted, 851 cached, 149 in progress | 4,000 | 20.16 s |
+| 100 requests per minute allowed | 100 accepted, 4,900 rate limited | 100 | 4.00 s |
+
+In the unique-key run, 95% of responses arrived within 9.33 seconds. This measures a single local burst. Sustained throughput, public network latency and payment provider capacity remain unmeasured.
+
+```sh
+uv run --locked --project gateway python -m scripts.burst
+```
+
+[Download the interactive report](docs/Burst.report.html?raw=1) and open it locally, or open `burst-result.report.html` from your own run to replay the queue timeline or load a different result JSON. The [test method and raw samples](docs/BURST.md) include the failed baseline, host resources, quota changes and reconciliation checks.
 
 ## Run locally
 
@@ -20,7 +47,7 @@ docker compose up --build --wait
 
 Open the [console](http://127.0.0.1:18080/) or [interactive API docs](http://127.0.0.1:18080/docs). Use the exact loopback address so the browser origin matches the configured value. The console supports English and Persian. Each new visitor session has separate actions, rules, quotas and circuit state.
 
-1. Choose **Run scenario → High-value refund**. The default rule holds a $150 request for review. Approve it and inspect the simulator response in the timeline.
+1. Choose **Run scenario → High-value refund**. Set the amount to $176, or keep the $150 default. Both exceed the $100 review threshold. Approve it and inspect the simulator response in the timeline.
 2. Run **Lost response**. The simulator records the refund before dropping the response. The worker retrieves the stored result with the original key.
 3. Run **Service unavailable · 503**. After three failed attempts, open **Dead letters**. Change `amount` from `80` to `150` and replay. The new action needs approval. Its history links back to the original failure.
 
@@ -38,6 +65,7 @@ flowchart LR
   P -->|Allow| Q
   Q --> W[Worker]
   W -->|Bounded retries| S[Refund simulator]
+  W -->|Approved event| E[Configured HTTPS receiver]
   W -->|Confirmed failure| D[Dead letters]
   D -->|Edited replay| P
   W -->|Unverifiable result| U[Outcome unknown]
@@ -53,6 +81,8 @@ flowchart LR
 - **Review.** Approvals expire. A replay creates a linked action under the current policy and leaves the original attempt history intact. PostgreSQL stores the decisions and dispatch queue. Redis handles quotas, circuit state and live notifications.
 
 ## Integrate and verify
+
+The browser sandbox uses a local simulator and moves no money. To deliver your own JSON to an HTTPS endpoint, configure a [reviewed webhook](docs/WEBHOOK.md) and submit a [shipment event](examples/shipment.json) with the [command-line client](examples/send_event.py). The endpoint is fixed by the operator. Delivery is disabled by default.
 
 The [Python client](examples/python_sdk_client.py), [MCP tools](examples/mcp_tool_wrapper.py) and [n8n workflow](examples/n8n_workflow_template.json) submit actions to the persistent agent environment. The visitor sandbox is separate. See [integration settings](examples/README.md) and [operator access](docs/DEPLOYMENT.md).
 

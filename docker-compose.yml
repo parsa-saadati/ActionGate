@@ -61,7 +61,10 @@ services:
 
   gateway-init:
     <<: *backend
-    environment: *db
+    environment:
+      <<: *db
+      AG_INITIAL_RPM: ${AG_INITIAL_RPM:-100}
+      AG_WEBHOOK_URL: ${AG_WEBHOOK_URL:-}
     command: ["sh", "-ec", "alembic upgrade head && python -m app.seed"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -81,6 +84,10 @@ services:
       SANDBOX_ENABLED: ${SANDBOX_ENABLED:-true}
       SANDBOX_SECONDS: ${SANDBOX_SECONDS:-7200}
       SANDBOX_RPM: ${SANDBOX_RPM:-100}
+      WEB_CONCURRENCY: ${AG_API_PROCESSES:-1}
+      AG_BATCH_SIZE: ${AG_BATCH_SIZE:-64}
+      AG_WEBHOOK_URL: ${AG_WEBHOOK_URL:-}
+      AG_WEBHOOK_KEY: ${AG_WEBHOOK_KEY:-}
     depends_on:
       gateway-init: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -100,6 +107,9 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       AG_MAX_ATTEMPTS: ${AG_MAX_ATTEMPTS:-3}
+      AG_WORKER_CONCURRENCY: ${AG_WORKER_CONCURRENCY:-1}
+      AG_WEBHOOK_URL: ${AG_WEBHOOK_URL:-}
+      AG_WEBHOOK_TOKEN: ${AG_WEBHOOK_TOKEN:-}
       AG_BACKOFF_MS: ${AG_BACKOFF_MS:-500}
       AG_BACKOFF_CAP_MS: ${AG_BACKOFF_CAP_MS:-10000}
       AG_HOSTED_RETENTION_SECONDS: ${AG_HOSTED_RETENTION_SECONDS:-0}

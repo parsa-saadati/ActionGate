@@ -1,6 +1,6 @@
 # ActionGate v1.0 · Local chaos benchmark
 
-Measured 2026-12-25T15:35:28+00:00 on Docker Compose with PostgreSQL 16, Redis 7, one gateway, two workers and the local refund simulator. The test synchronizes 100 signed HTTP POSTs at one barrier. The simulator alternates 429 and confirmed 503 for the first attempts of 30 distinct upstream operations. Each 429 requests a one-second delay.
+Measured 2026-12-25T20:39:21+00:00 on Docker Compose with PostgreSQL 16, Redis 7, one gateway, two workers and the local refund simulator. The test synchronizes 100 signed HTTP POSTs at one barrier. The simulator alternates 429 and confirmed 503 for the first attempts of 30 distinct upstream operations. Each 429 requests a one-second delay.
 
 | Measurement | Observed |
 | --- | ---: |
@@ -15,11 +15,11 @@ Measured 2026-12-25T15:35:28+00:00 on Docker Compose with PostgreSQL 16, Redis 7
 | Recovered after injected faults | 30 |
 | Upstream replies (429 / 503) | 15 / 15 |
 | Upstream calls / simulated refunds | 91 / 61 |
-| Burst admission handler p50 / p95 | 518.16 / 856.87 ms |
-| HTTP round trip p50 / p95 | 657.61 / 966.10 ms |
-| Submission batch elapsed | 1.27 s |
-| Batch through status verification | 2.86 s |
+| Burst admission handler p50 / p95 | 284.15 / 341.24 ms |
+| HTTP round trip p50 / p95 | 563.91 / 645.21 ms |
+| Submission batch elapsed | 0.98 s |
+| Batch through status verification | 2.97 s |
 
-After the one-minute quota window cleared, a single client submitted 40 additional signed $80 refunds over a reused HTTP connection, pausing 250 ms between requests. Admission handler p50 / p95 was **12.19 / 21.63 ms**. These requests are excluded from the burst totals.
+After the one-minute quota window cleared, a single client submitted 40 additional signed $80 refunds over a reused HTTP connection, pausing 250 ms between requests. Admission handler p50 / p95 was **11.35 / 19.58 ms**. These requests are excluded from the burst totals.
 
 The handler timer includes database pool waits, signature verification, quota checks, policy evaluation and commit. The HTTP timer also includes client scheduling and loopback transport. Both stop before waiting for worker results. The 31 direct successes include the single winner from 20 requests sharing a key. The 10 pending requests are deliberately left for review. These measurements describe this run only.

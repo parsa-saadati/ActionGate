@@ -1,0 +1,680 @@
+{
+  "actions": 4000,
+  "attempts": 4000,
+  "connections": 5000,
+  "finished_dispatches": 4000,
+  "healthy": true,
+  "http": {
+    "200": 851,
+    "202": 4000,
+    "409": 149
+  },
+  "last_response_s": 10.562,
+  "measured_at": "2026-12-25T17:42:03+00:00",
+  "queue_drained_s": 20.155,
+  "receipt_mismatches": 0,
+  "refunded_usd": 202000,
+  "requests": 5000,
+  "response_ms": {
+    "p50": 4303.85,
+    "p95": 10103.86,
+    "p99": 10525.59
+  },
+  "samples": [
+    {
+      "executing": 0,
+      "queued": 1,
+      "replies": 1,
+      "seconds": 0.22,
+      "stored": 1,
+      "succeeded": 0
+    },
+    {
+      "executing": 2,
+      "queued": 128,
+      "replies": 4,
+      "seconds": 0.471,
+      "stored": 132,
+      "succeeded": 2
+    },
+    {
+      "executing": 18,
+      "queued": 288,
+      "replies": 324,
+      "seconds": 0.723,
+      "stored": 324,
+      "succeeded": 18
+    },
+    {
+      "executing": 15,
+      "queued": 455,
+      "replies": 534,
+      "seconds": 0.974,
+      "stored": 532,
+      "succeeded": 62
+    },
+    {
+      "executing": 9,
+      "queued": 643,
+      "replies": 772,
+      "seconds": 1.227,
+      "stored": 762,
+      "succeeded": 110
+    },
+    {
+      "executing": 14,
+      "queued": 654,
+      "replies": 836,
+      "seconds": 1.478,
+      "stored": 826,
+      "succeeded": 158
+    },
+    {
+      "executing": 12,
+      "queued": 738,
+      "replies": 966,
+      "seconds": 1.73,
+      "stored": 956,
+      "succeeded": 206
+    },
+    {
+      "executing": 17,
+      "queued": 873,
+      "replies": 1094,
+      "seconds": 1.981,
+      "stored": 1147,
+      "succeeded": 257
+    },
+    {
+      "executing": 14,
+      "queued": 950,
+      "replies": 1286,
+      "seconds": 2.234,
+      "stored": 1269,
+      "succeeded": 305
+    },
+    {
+      "executing": 14,
+      "queued": 1095,
+      "replies": 1478,
+      "seconds": 2.487,
+      "stored": 1458,
+      "succeeded": 349
+    },
+    {
+      "executing": 9,
+      "queued": 1236,
+      "replies": 1670,
+      "seconds": 2.741,
+      "stored": 1650,
+      "succeeded": 405
+    },
+    {
+      "executing": 9,
+      "queued": 1352,
+      "replies": 1926,
+      "seconds": 2.992,
+      "stored": 1814,
+      "succeeded": 453
+    },
+    {
+      "executing": 15,
+      "queued": 1413,
+      "replies": 2104,
+      "seconds": 3.244,
+      "stored": 1931,
+      "succeeded": 503
+    },
+    {
+      "executing": 13,
+      "queued": 1428,
+      "replies": 2168,
+      "seconds": 3.497,
+      "stored": 1995,
+      "succeeded": 554
+    },
+    {
+      "executing": 10,
+      "queued": 1503,
+      "replies": 2296,
+      "seconds": 3.748,
+      "stored": 2123,
+      "succeeded": 610
+    },
+    {
+      "executing": 13,
+      "queued": 1579,
+      "replies": 2360,
+      "seconds": 4.0,
+      "stored": 2251,
+      "succeeded": 659
+    },
+    {
+      "executing": 12,
+      "queued": 1591,
+      "replies": 2488,
+      "seconds": 4.254,
+      "stored": 2315,
+      "succeeded": 712
+    },
+    {
+      "executing": 13,
+      "queued": 1667,
+      "replies": 2616,
+      "seconds": 4.505,
+      "stored": 2443,
+      "succeeded": 763
+    },
+    {
+      "executing": 13,
+      "queued": 1743,
+      "replies": 2680,
+      "seconds": 4.757,
+      "stored": 2571,
+      "succeeded": 815
+    },
+    {
+      "executing": 12,
+      "queued": 1763,
+      "replies": 2808,
+      "seconds": 5.011,
+      "stored": 2635,
+      "succeeded": 860
+    },
+    {
+      "executing": 10,
+      "queued": 1781,
+      "replies": 2872,
+      "seconds": 5.264,
+      "stored": 2699,
+      "succeeded": 908
+    },
+    {
+      "executing": 11,
+      "queued": 1861,
+      "replies": 3000,
+      "seconds": 5.519,
+      "stored": 2827,
+      "succeeded": 955
+    },
+    {
+      "executing": 11,
+      "queued": 1878,
+      "replies": 3064,
+      "seconds": 5.771,
+      "stored": 2891,
+      "succeeded": 1002
+    },
+    {
+      "executing": 8,
+      "queued": 1957,
+      "replies": 3192,
+      "seconds": 6.025,
+      "stored": 3019,
+      "succeeded": 1054
+    },
+    {
+      "executing": 8,
+      "queued": 1969,
+      "replies": 3256,
+      "seconds": 6.277,
+      "stored": 3083,
+      "succeeded": 1106
+    },
+    {
+      "executing": 8,
+      "queued": 2045,
+      "replies": 3384,
+      "seconds": 6.53,
+      "stored": 3211,
+      "succeeded": 1158
+    },
+    {
+      "executing": 13,
+      "queued": 2056,
+      "replies": 3448,
+      "seconds": 6.783,
+      "stored": 3275,
+      "succeeded": 1206
+    },
+    {
+      "executing": 9,
+      "queued": 2135,
+      "replies": 3576,
+      "seconds": 7.036,
+      "stored": 3403,
+      "succeeded": 1259
+    },
+    {
+      "executing": 10,
+      "queued": 2149,
+      "replies": 3640,
+      "seconds": 7.288,
+      "stored": 3467,
+      "succeeded": 1308
+    },
+    {
+      "executing": 12,
+      "queued": 2224,
+      "replies": 3768,
+      "seconds": 7.54,
+      "stored": 3595,
+      "succeeded": 1359
+    },
+    {
+      "executing": 11,
+      "queued": 2241,
+      "replies": 3832,
+      "seconds": 7.793,
+      "stored": 3659,
+      "succeeded": 1407
+    },
+    {
+      "executing": 7,
+      "queued": 2326,
+      "replies": 3960,
+      "seconds": 8.046,
+      "stored": 3787,
+      "succeeded": 1454
+    },
+    {
+      "executing": 12,
+      "queued": 2337,
+      "replies": 4024,
+      "seconds": 8.299,
+      "stored": 3851,
+      "succeeded": 1502
+    },
+    {
+      "executing": 12,
+      "queued": 2414,
+      "replies": 4152,
+      "seconds": 8.552,
+      "stored": 3979,
+      "succeeded": 1553
+    },
+    {
+      "executing": 12,
+      "queued": 2390,
+      "replies": 4216,
+      "seconds": 8.805,
+      "stored": 4000,
+      "succeeded": 1598
+    },
+    {
+      "executing": 11,
+      "queued": 2346,
+      "replies": 4344,
+      "seconds": 9.057,
+      "stored": 4000,
+      "succeeded": 1643
+    },
+    {
+      "executing": 13,
+      "queued": 2297,
+      "replies": 4408,
+      "seconds": 9.31,
+      "stored": 4000,
+      "succeeded": 1690
+    },
+    {
+      "executing": 14,
+      "queued": 2246,
+      "replies": 4536,
+      "seconds": 9.564,
+      "stored": 4000,
+      "succeeded": 1740
+    },
+    {
+      "executing": 13,
+      "queued": 2192,
+      "replies": 4664,
+      "seconds": 9.817,
+      "stored": 4000,
+      "succeeded": 1795
+    },
+    {
+      "executing": 8,
+      "queued": 2144,
+      "replies": 4728,
+      "seconds": 10.072,
+      "stored": 4000,
+      "succeeded": 1848
+    },
+    {
+      "executing": 19,
+      "queued": 2091,
+      "replies": 4856,
+      "seconds": 10.325,
+      "stored": 4000,
+      "succeeded": 1890
+    },
+    {
+      "executing": 16,
+      "queued": 2040,
+      "replies": 5000,
+      "seconds": 10.578,
+      "stored": 4000,
+      "succeeded": 1944
+    },
+    {
+      "executing": 10,
+      "queued": 1987,
+      "replies": 5000,
+      "seconds": 10.83,
+      "stored": 4000,
+      "succeeded": 2003
+    },
+    {
+      "executing": 6,
+      "queued": 1934,
+      "replies": 5000,
+      "seconds": 11.083,
+      "stored": 4000,
+      "succeeded": 2060
+    },
+    {
+      "executing": 18,
+      "queued": 1874,
+      "replies": 5000,
+      "seconds": 11.335,
+      "stored": 4000,
+      "succeeded": 2108
+    },
+    {
+      "executing": 10,
+      "queued": 1824,
+      "replies": 5000,
+      "seconds": 11.586,
+      "stored": 4000,
+      "succeeded": 2166
+    },
+    {
+      "executing": 6,
+      "queued": 1770,
+      "replies": 5000,
+      "seconds": 11.839,
+      "stored": 4000,
+      "succeeded": 2224
+    },
+    {
+      "executing": 12,
+      "queued": 1709,
+      "replies": 5000,
+      "seconds": 12.091,
+      "stored": 4000,
+      "succeeded": 2279
+    },
+    {
+      "executing": 13,
+      "queued": 1652,
+      "replies": 5000,
+      "seconds": 12.344,
+      "stored": 4000,
+      "succeeded": 2335
+    },
+    {
+      "executing": 11,
+      "queued": 1602,
+      "replies": 5000,
+      "seconds": 12.596,
+      "stored": 4000,
+      "succeeded": 2387
+    },
+    {
+      "executing": 11,
+      "queued": 1552,
+      "replies": 5000,
+      "seconds": 12.848,
+      "stored": 4000,
+      "succeeded": 2437
+    },
+    {
+      "executing": 10,
+      "queued": 1498,
+      "replies": 5000,
+      "seconds": 13.1,
+      "stored": 4000,
+      "succeeded": 2492
+    },
+    {
+      "executing": 15,
+      "queued": 1439,
+      "replies": 5000,
+      "seconds": 13.353,
+      "stored": 4000,
+      "succeeded": 2546
+    },
+    {
+      "executing": 12,
+      "queued": 1389,
+      "replies": 5000,
+      "seconds": 13.605,
+      "stored": 4000,
+      "succeeded": 2599
+    },
+    {
+      "executing": 8,
+      "queued": 1336,
+      "replies": 5000,
+      "seconds": 13.857,
+      "stored": 4000,
+      "succeeded": 2656
+    },
+    {
+      "executing": 11,
+      "queued": 1283,
+      "replies": 5000,
+      "seconds": 14.11,
+      "stored": 4000,
+      "succeeded": 2706
+    },
+    {
+      "executing": 13,
+      "queued": 1235,
+      "replies": 5000,
+      "seconds": 14.363,
+      "stored": 4000,
+      "succeeded": 2752
+    },
+    {
+      "executing": 9,
+      "queued": 1181,
+      "replies": 5000,
+      "seconds": 14.615,
+      "stored": 4000,
+      "succeeded": 2810
+    },
+    {
+      "executing": 10,
+      "queued": 1130,
+      "replies": 5000,
+      "seconds": 14.866,
+      "stored": 4000,
+      "succeeded": 2860
+    },
+    {
+      "executing": 8,
+      "queued": 1088,
+      "replies": 5000,
+      "seconds": 15.118,
+      "stored": 4000,
+      "succeeded": 2904
+    },
+    {
+      "executing": 16,
+      "queued": 1025,
+      "replies": 5000,
+      "seconds": 15.369,
+      "stored": 4000,
+      "succeeded": 2959
+    },
+    {
+      "executing": 13,
+      "queued": 971,
+      "replies": 5000,
+      "seconds": 15.621,
+      "stored": 4000,
+      "succeeded": 3016
+    },
+    {
+      "executing": 11,
+      "queued": 920,
+      "replies": 5000,
+      "seconds": 15.873,
+      "stored": 4000,
+      "succeeded": 3069
+    },
+    {
+      "executing": 7,
+      "queued": 871,
+      "replies": 5000,
+      "seconds": 16.125,
+      "stored": 4000,
+      "succeeded": 3122
+    },
+    {
+      "executing": 14,
+      "queued": 812,
+      "replies": 5000,
+      "seconds": 16.376,
+      "stored": 4000,
+      "succeeded": 3174
+    },
+    {
+      "executing": 12,
+      "queued": 755,
+      "replies": 5000,
+      "seconds": 16.628,
+      "stored": 4000,
+      "succeeded": 3233
+    },
+    {
+      "executing": 9,
+      "queued": 702,
+      "replies": 5000,
+      "seconds": 16.88,
+      "stored": 4000,
+      "succeeded": 3289
+    },
+    {
+      "executing": 11,
+      "queued": 657,
+      "replies": 5000,
+      "seconds": 17.132,
+      "stored": 4000,
+      "succeeded": 3332
+    },
+    {
+      "executing": 10,
+      "queued": 602,
+      "replies": 5000,
+      "seconds": 17.384,
+      "stored": 4000,
+      "succeeded": 3388
+    },
+    {
+      "executing": 11,
+      "queued": 546,
+      "replies": 5000,
+      "seconds": 17.636,
+      "stored": 4000,
+      "succeeded": 3443
+    },
+    {
+      "executing": 9,
+      "queued": 489,
+      "replies": 5000,
+      "seconds": 17.887,
+      "stored": 4000,
+      "succeeded": 3502
+    },
+    {
+      "executing": 14,
+      "queued": 429,
+      "replies": 5000,
+      "seconds": 18.139,
+      "stored": 4000,
+      "succeeded": 3557
+    },
+    {
+      "executing": 14,
+      "queued": 371,
+      "replies": 5000,
+      "seconds": 18.391,
+      "stored": 4000,
+      "succeeded": 3615
+    },
+    {
+      "executing": 7,
+      "queued": 318,
+      "replies": 5000,
+      "seconds": 18.643,
+      "stored": 4000,
+      "succeeded": 3675
+    },
+    {
+      "executing": 12,
+      "queued": 262,
+      "replies": 5000,
+      "seconds": 18.895,
+      "stored": 4000,
+      "succeeded": 3726
+    },
+    {
+      "executing": 12,
+      "queued": 207,
+      "replies": 5000,
+      "seconds": 19.147,
+      "stored": 4000,
+      "succeeded": 3781
+    },
+    {
+      "executing": 10,
+      "queued": 153,
+      "replies": 5000,
+      "seconds": 19.399,
+      "stored": 4000,
+      "succeeded": 3837
+    },
+    {
+      "executing": 13,
+      "queued": 95,
+      "replies": 5000,
+      "seconds": 19.651,
+      "stored": 4000,
+      "succeeded": 3892
+    },
+    {
+      "executing": 10,
+      "queued": 36,
+      "replies": 5000,
+      "seconds": 19.903,
+      "stored": 4000,
+      "succeeded": 3954
+    },
+    {
+      "executing": 0,
+      "queued": 0,
+      "replies": 5000,
+      "seconds": 20.155,
+      "stored": 4000,
+      "succeeded": 4000
+    }
+  ],
+  "settings": {
+    "lanes": 6,
+    "processes": 4,
+    "replicas": 4,
+    "rpm": 5000
+  },
+  "states": {
+    "succeeded": 4000
+  },
+  "transport_errors": {},
+  "unique_keys": 4000,
+  "upstream_calls": 4000,
+  "upstream_operations": 4000,
+  "verified": true,
+  "write_window_ms": 98.2
+}

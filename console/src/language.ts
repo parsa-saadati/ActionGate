@@ -1,4 +1,6 @@
 const fa: Record<string, string> = {
+  "Action approved": "عملیات تأیید شد.",
+  "Action rejected": "عملیات رد شد.",
   Overview: "نمای کلی",
   "Action log": "گزارش عملیات",
   Approvals: "تأییدها",

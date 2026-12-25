@@ -13,6 +13,7 @@ from app.core.circuits import HOST, breaker
 from app.core.management import managed
 from app.core.sandbox import Visitor
 from app.core.security import CHAOS_ORIGIN, KEY, Execute
+from app.core.webhook import configured
 from app.engine.idempotency import Effect
 from app.engine.policy import Rule
 from app.engine.replay import Replay, replay
@@ -393,19 +394,25 @@ async def metrics(request: Request):
 @router.get("/circuits")
 async def circuits(request: Request):
     async with managed(request) as (_, p):
-        return [await breaker(request.app.state.redis, p.uid, "read")]
+        return [await breaker(request.app.state.redis, p.uid, "read", host=h) for h in hosts(p)]
+
+
+def hosts(principal):
+    endpoint = configured()
+    return [HOST, endpoint.host] if principal.role == "operator" and endpoint else [HOST]
 
 
 @router.post("/circuits/{host}/reset")
 async def reset(host: str, request: Request):
     async with managed(request) as (_, p):
-        if host != HOST:
+        if host not in hosts(p):
             return error(404, "not_found")
-        return await breaker(request.app.state.redis, p.uid, "reset")
+        return await breaker(request.app.state.redis, p.uid, "reset", host=host)
 
 
 class Scenario(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    amount: int | None = Field(default=None, strict=True, gt=0, le=9_007_199_254_740_991)
     scenario: Literal[
         "success",
         "high_refund",
@@ -441,7 +448,10 @@ async def run_scenario(
                 "method": "POST",
                 "target_url": CHAOS_ORIGIN + "/api/refunds",
                 "headers": {},
-                "body": {"amount": 150 if scenario == "high_refund" else 80, "currency": "USD"},
+                "body": {
+                    "amount": body.amount or (150 if scenario == "high_refund" else 80),
+                    "currency": "USD",
+                },
                 "idempotency_key": idempotency_key or str(uuid4()),
             }
             try:

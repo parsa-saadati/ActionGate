@@ -13,6 +13,31 @@
 .runBar button {
   white-space: nowrap;
 }
+.labAmount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.labAmount input {
+  width: 112px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+@media (max-width: 540px) {
+  .labAmount {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .runBar {
+    align-items: flex-end;
+    gap: 6px;
+  }
+}
 .emptyPlot,
 .connecting {
   display: grid;

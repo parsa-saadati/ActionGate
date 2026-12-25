@@ -92,6 +92,19 @@ jobs:
           uv run --locked pytest -q
       - name: Verify signed API, approvals, retries, SSE and sandbox isolation with two workers
         run: uv run --project gateway --locked python -m scripts.check_core
+      - name: Reconcile overlapping signed requests across processes
+        run: uv run --project gateway --locked python -m scripts.burst --requests 200 --duplicates 40 --replicas 2 --lanes 3 --processes 2
+      - name: Measure 5000 simultaneous requests on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: uv run --project gateway --locked python -m scripts.burst --out burst-5000.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-burst-results
+          path: |
+            burst-*.json
+            burst-*.report.html
+          if-no-files-found: ignore
       - name: Show logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=80

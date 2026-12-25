@@ -148,6 +148,14 @@ async def admit(
         ).one()
         return await existing(session, winner, digest)
 
+    result = schedule(session, action, decision)
+    await session.flush()
+    return result
+
+
+def schedule(session, action, decision):
+    """Only call for rows returned by INSERT, never a conflicting key."""
+    environment_id = action.environment_id
     if decision.effect == "DENY":
         return Admission(action, 403, True, "policy_denied")
 
@@ -169,5 +177,4 @@ async def admit(
                 not_before=action.created_at,
             )
         )
-    await session.flush()
     return Admission(action, 202, True)

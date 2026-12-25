@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.core.security import CHAOS_ORIGIN
+from app.core.webhook import configured, validate_body
 from app.engine.idempotency import admit
 from app.engine.retry import TARGET
 from app.engine.review import rules
@@ -19,7 +20,7 @@ class Refund(BaseModel):
 
 class Replay(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    body: Refund | None = None
+    body: dict | None = None
 
 
 async def replay(db, uid, letter_id, key, changes):
@@ -42,10 +43,16 @@ async def replay(db, uid, letter_id, key, changes):
         .where(Agent.environment_id == uid, Agent.id == parent.agent_id, Agent.is_active)
         .with_for_update(read=True)
     )
+    endpoint = configured()
+    event = (
+        endpoint
+        and parent.agent_id == endpoint.agent_id
+        and parent.request["target_url"] == endpoint.url
+    )
     if (
         not agent
-        or CHAOS_ORIGIN not in agent.allowed_targets
-        or parent.request["target_url"] != TARGET
+        or (endpoint.origin if event else CHAOS_ORIGIN) not in agent.allowed_targets
+        or (not event and parent.request["target_url"] != TARGET)
         or parent.request["method"] != "POST"
         or parent.request.get("headers")
     ):
@@ -73,8 +80,9 @@ async def replay(db, uid, letter_id, key, changes):
     if "body" in changes.model_fields_set and changes.body is None:
         return error(422, "invalid_request")
     try:
-        body = changes.body or Refund.model_validate(parent.request["body"])
-        payload = parent.request | {"body": body.model_dump(), "idempotency_key": key}
+        body = parent.request["body"] if changes.body is None else changes.body
+        body = validate_body(body) if event else Refund.model_validate(body).model_dump()
+        payload = parent.request | {"body": body, "idempotency_key": key}
         decision = (await rules(db, uid)).evaluate(payload)
     except ValueError:
         return error(422, "invalid_request")

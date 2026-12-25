@@ -10,6 +10,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.security import Execute, _unique
+from app.core.webhook import configured
 from app.engine.idempotency import Decision, Effect
 
 
@@ -111,10 +112,15 @@ class PolicyEngine:
 
     def evaluate(self, request: dict) -> Decision:
         req = Execute.model_validate(request)
+
+        endpoint = configured()
+        webhook = endpoint and req.target_url == endpoint.url
         for uid, version, rule in self.rules:
+            if webhook and rule.match.target_pattern != endpoint.url and rule.effect != "DENY":
+                continue
             if rule.match.accepts(req):
                 return Decision(rule.effect, uid, version, rule.approval_ttl_minutes)
-        return Decision("DENY" if req.method == "DELETE" else "ALLOW")
+        return Decision("DENY" if webhook or req.method == "DELETE" else "ALLOW")
 
     def dry_run(self, request: dict) -> dict:
         decision = self.evaluate(request)

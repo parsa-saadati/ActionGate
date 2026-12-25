@@ -80,7 +80,7 @@ try {
     });
   });
   await page.mouse.move(x, y);
-  cue("در اکشن‌گیت، هر بازدیدکننده محیط آزمایشی خودش را دارد.");
+  cue("اول، قاعدهٔ تیم مالی را در محیط آزمایشی بررسی کنیم.");
   await hit("فارسی");
   await wait(2000);
   await hit("قوانین");
@@ -88,9 +88,13 @@ try {
   await expect(page.locator("output")).toHaveText("نیاز به تأیید");
   await move(page.locator("output"));
   await wait(3200);
-  cue("در آزمایشگاه خطا، یک درخواست ۱۵۰ دلاری ثبت می‌کنیم.");
+  cue("فرض کنیم مشتری برای سفارش لغوشده ۱۷۶ دلار طلبکار است.");
   await hit("آزمایشگاه خطا");
-  await wait(2100);
+  const amount = page.locator(".labAmount input");
+  await hit(amount);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("176", { delay: 210 });
+  await wait(1300);
   await hit("اجرای سناریو");
   await status("منتظر تأیید");
   cue("درخواست در انتظار تأیید است و هنوز به مقصد ارسال نشده.");
@@ -115,7 +119,7 @@ try {
   cue("نتیجه با همان کلید بازیابی شد و بازپرداخت دوباره انجام نشد.");
   await wait(3600);
   await hit("بستن");
-  cue("حالا خطای موقت ۵۰۳ را تا پایان فرصت تلاش مجدد تکرار می‌کنیم.");
+  cue("اگر سرویس تأیید کند که کاری انجام نشده، تلاش دوباره مجاز است.");
   await hit(scenario("سرویس خارج از دسترس"));
   await wait(900);
   await hit("اجرای سناریو");
@@ -126,7 +130,7 @@ try {
   await hit(page.getByRole("button", { name: "صف خطا", exact: true }));
   await wait(1600);
   await hit(page.locator(".item").first());
-  cue("برای بازپخش، مبلغ درخواست قبلی را از ۸۰ به ۱۵۰ دلار تغییر می‌دهیم.");
+  cue("تیم مالی مبلغ سفارش را اصلاح می‌کند. آیا ۱۵۰ دلار مستقیم اجرا می‌شود؟");
   const input = page.getByLabel("بدنهٔ بازپخش");
   await hit(input);
   await input.evaluate((e) => {
@@ -153,10 +157,10 @@ try {
   await hit("گزارش عملیات");
   await wait(2400);
   await hit("بستن");
-  cue("تمام این عملیات در محیط آزمایشی انجام شد و پولی جابه‌جا نشد.");
+  cue("اینجا پولی جابه‌جا نشد. اگر هزاران درخواست با هم برسد، چه می‌شود؟");
   await wait(1500);
   await page.screenshot({ path: out + "/preview-fa.png" });
-  await wait(2100);
+  await wait(3300);
 } finally {
   await page
     .evaluate(() => fetch("/v1/sandbox/session", { method: "DELETE" }))

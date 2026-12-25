@@ -173,7 +173,9 @@ function adapt(s: Snapshot): Action[] {
       ...a,
       id: a.action_id,
       method: a.request.method,
-      path: new URL(a.request.target_url).pathname,
+      path: a.request.target_url.startsWith("https://")
+        ? a.request.target_url.slice(8)
+        : new URL(a.request.target_url).pathname,
       time: Date.parse(a.created_at),
       agent:
         s.role === "visitor"
@@ -195,7 +197,11 @@ export function useGateway(playing: boolean) {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const serial = useRef(0);
-  const refresh = useCallback(async (create = false) => {
+  const reading = useRef(false);
+  const nextRead = useRef(0);
+  const refresh = useCallback(async (create = false, automatic = false) => {
+    if (automatic && (reading.current || Date.now() < nextRead.current)) return;
+    reading.current = true;
     const id = ++serial.current;
     try {
       let data: Snapshot;
@@ -214,6 +220,9 @@ export function useGateway(playing: boolean) {
         data.next_cursor = next.next_cursor;
       }
       if (id === serial.current) {
+        // Reserve headroom for reviews and new requests on large environments.
+        const pages = Math.ceil(data.items.length / 250);
+        nextRead.current = pages > 1 ? Date.now() + pages * 900 : 0;
         setState({ data, rows: adapt(data) });
         setError("");
       }
@@ -222,6 +231,8 @@ export function useGateway(playing: boolean) {
         if (e instanceof ApiError && e.status === 401) setState(undefined);
         setError(e instanceof Error ? e.message : "Connection failed.");
       }
+    } finally {
+      if (id === serial.current) reading.current = false;
     }
   }, []);
   useEffect(() => {
@@ -236,7 +247,7 @@ export function useGateway(playing: boolean) {
       if (timer === undefined)
         timer = window.setTimeout(() => {
           timer = undefined;
-          void refresh();
+          void refresh(false, true);
         }, 350);
     }
     feed.onopen = () => {

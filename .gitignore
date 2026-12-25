@@ -28,4 +28,6 @@ test-results/
 Thumbs.db
 .recording/
 deliverables/
+/burst-*.json
+/burst-*.report.html
 console/public/fonts/Morabba*.woff2

@@ -70,7 +70,12 @@ type Page = (typeof pages)[number];
 
 function ActionLabel({ action }: { action: Action }) {
   const { amount, currency } = action.request.body;
-  if (action.method !== "POST" || amount === undefined || !currency)
+  if (
+    action.request.target_url.startsWith("https://") ||
+    action.method !== "POST" ||
+    amount === undefined ||
+    !currency
+  )
     return (
       <bdi dir="ltr">
         {action.method} {action.path}
@@ -151,6 +156,7 @@ function App() {
   const [notice, notify] = useState("");
   const [reset, askReset] = useState(false);
   const [scenario, setScenario] = useState<Scenario>("high_refund");
+  const [customAmount, setAmount] = useState("150");
   const active = rows.find((a) => a.id === selected);
   const pending = rows.filter((a) => a.status === "awaiting_approval");
   const dead = rows.filter((a) => a.letter);
@@ -222,7 +228,7 @@ function App() {
       )
     )
       return;
-    const t = setTimeout(() => void refresh(), 2000);
+    const t = setTimeout(() => void refresh(false, true), 2000);
     return () => clearTimeout(t);
   }, [data, playing, page, circuitOpen, refresh]);
   async function perform(task: () => Promise<void>) {
@@ -245,7 +251,7 @@ function App() {
       "approvals/" + a.approval.id + (allow ? "/approve" : "/reject");
     void perform(async () => {
       await api(path, "POST", {});
-      notify(allow ? "Refund approved" : "Refund rejected");
+      notify(allow ? "Action approved" : "Action rejected");
       setPlaying(true);
     });
   }
@@ -272,23 +278,20 @@ function App() {
       notify("Refund policy saved");
     });
   }
-  function run(chosen: Scenario = scenario) {
+  function run(
+    chosen: Scenario = scenario,
+    amount = chosen === "high_refund" ? 150 : 80,
+  ) {
     void perform(async () => {
       const reply = await api<{ action_ids: string[] }>(
         "chaos/run-scenario",
         "POST",
-        { scenario: chosen },
+        { scenario: chosen, amount },
       );
       setPlaying(true);
       select(reply.action_ids[0]);
       setReplayKey(crypto.randomUUID());
-      edit(
-        JSON.stringify(
-          { amount: chosen === "high_refund" ? 150 : 80, currency: "USD" },
-          null,
-          2,
-        ),
-      );
+      edit(JSON.stringify({ amount, currency: "USD" }, null, 2));
     });
   }
   function replay(a: Action) {
@@ -299,11 +302,14 @@ function App() {
     } catch {
       return notify("Enter a valid JSON object.");
     }
+    if (!body || Array.isArray(body) || typeof body !== "object")
+      return notify("Enter a valid JSON object.");
     if (
-      !Number.isSafeInteger(body?.amount) ||
-      body.amount < 1 ||
-      !/^[A-Z]{3}$/.test(body.currency) ||
-      Object.keys(body).length !== 2
+      !a.request.target_url.startsWith("https://") &&
+      (!Number.isSafeInteger(body?.amount) ||
+        body.amount < 1 ||
+        !/^[A-Z]{3}$/.test(body.currency) ||
+        Object.keys(body).length !== 2)
     )
       return notify(
         "Use a positive integer amount and a three-letter currency.",
@@ -666,11 +672,20 @@ function App() {
                 <button
                   aria-pressed={s === scenario}
                   key={s}
-                  onClick={() => setScenario(s as Scenario)}
+                  onClick={() => {
+                    setScenario(s as Scenario);
+                    setAmount(s === "high_refund" ? "150" : "80");
+                  }}
                 >
                   <span>
                     {t(title)}
-                    <small>{t(descriptions[s as Scenario])}</small>
+                    <small>
+                      {s === "high_refund" || s === "success"
+                        ? fa
+                          ? "مبلغ پیش‌فرض قابل تغییر است."
+                          : "Change the preset amount before sending."
+                        : t(descriptions[s as Scenario])}
+                    </small>
                   </span>
                   {s === scenario ? <Check /> : <Plus />}
                 </button>
@@ -860,11 +875,25 @@ function App() {
                 <div className="pane">{renderPanel(page)}</div>
                 {page === "Chaos Lab" && (
                   <div className="runBar">
-                    <span>{t(scenarios[scenario])}</span>
+                    <label className="labAmount">
+                      {fa ? "مبلغ هر درخواست (دلار)" : "USD per action"}
+                      <input
+                        type="number"
+                        dir="ltr"
+                        min="1"
+                        step="1"
+                        value={customAmount}
+                        onChange={(e) => setAmount(e.target.value)}
+                      />
+                    </label>
                     <button
                       className="primary"
-                      disabled={busy}
-                      onClick={() => run()}
+                      disabled={
+                        busy ||
+                        !Number.isSafeInteger(+customAmount) ||
+                        +customAmount < 1
+                      }
+                      onClick={() => run(scenario, +customAmount)}
                     >
                       <Play />
                       {t("Run scenario")}

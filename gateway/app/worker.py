@@ -5,6 +5,7 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 from time import monotonic
+from urllib.parse import urlsplit
 
 import httpx
 from redis.asyncio import Redis
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.circuits import breaker
 from app.core.security import CHAOS_ORIGIN
+from app.core.webhook import configured, credential
 from app.db import make_engine
 from app.engine.retry import (
     CAPABILITY_VERSION,
@@ -28,6 +30,7 @@ from app.engine.retry import (
     send,
     stop_uncertain_retry,
 )
+from app.engine.webhook import deliver
 from app.maintenance import maintenance
 from app.models import (
     ActionRequest,
@@ -132,10 +135,18 @@ def save_result(db, item, action, env, result, elapsed_ms, now, settings):
 
 
 async def eligible(db, action, env, now):
+    endpoint = configured()
+    event = (
+        endpoint
+        and action.request["target_url"] == endpoint.url
+        and action.agent_id == endpoint.agent_id
+        and env.id == ENVIRONMENT
+    )
     if (
         not active(env, now)
         or action.request.get("headers")
-        or (action.request["target_url"] != TARGET or action.request["method"] != "POST")
+        or (not event and action.request["target_url"] != TARGET)
+        or action.request["method"] != "POST"
     ):
         return False
     agent = await db.scalar(
@@ -143,7 +154,7 @@ async def eligible(db, action, env, now):
         .where(Agent.id == action.agent_id, Agent.environment_id == env.id, Agent.is_active)
         .with_for_update(read=True)
     )
-    if not agent or CHAOS_ORIGIN not in agent.allowed_targets:
+    if not agent or (endpoint.origin if event else CHAOS_ORIGIN) not in agent.allowed_targets:
         return False
     if action.policy_decision == "REQUIRE_APPROVAL":
         return (
@@ -227,7 +238,13 @@ async def claim(sessions, redis=None, settings=DEFAULTS) -> Job | None:
             action.version += 1
             return None
         if redis is not None:
-            wait = await breaker(redis, env.id, "acquire", item.id)
+            wait = await breaker(
+                redis,
+                env.id,
+                "acquire",
+                item.id,
+                host=urlsplit(action.request["target_url"]).hostname,
+            )
             if wait:
                 # Defer checks briefly so a manual reset wakes work promptly.
                 # Preserve the retry's original not_before and attempt number.
@@ -245,7 +262,7 @@ async def claim(sessions, redis=None, settings=DEFAULTS) -> Job | None:
             action.first_sent_at = now
             action.capability_version = CAPABILITY_VERSION
             retention = settings.retention(env.kind == "sandbox")
-            if retention:
+            if retention and action.request["target_url"] == TARGET:
                 action.retry_until = now + timedelta(seconds=retention)
         return Job(
             item.id,
@@ -257,6 +274,7 @@ async def claim(sessions, redis=None, settings=DEFAULTS) -> Job | None:
             action.scenario if env.kind == "sandbox" else None,
             uncertain,
             until,
+            action.request["target_url"],
         )
 
 
@@ -313,17 +331,36 @@ async def run_once(sessions, client, redis=None, settings=DEFAULTS) -> bool:
     if job.cached_only and (not job.retry_until or datetime.now(UTC) >= job.retry_until):
         result = UNKNOWN
     else:
-        result = await send(client, job)
+        result = await send(client, job) if job.target == TARGET else await deliver(job)
     elapsed = (monotonic() - start) * 1000
     if await finish(sessions, job, result, elapsed, settings) and redis is not None:
         failure = result.code is None or result.code >= 500
         await breaker(
-            redis, job.environment_id, "failure" if failure else "success", job.dispatch_id
+            redis,
+            job.environment_id,
+            "failure" if failure else "success",
+            job.dispatch_id,
+            host=urlsplit(job.target).hostname,
         )
     return True
 
 
+async def consume(sessions, client, redis, settings):
+    while True:
+        try:
+            if not await run_once(sessions, client, redis, settings):
+                await asyncio.sleep(0.1)
+        except (SQLAlchemyError, RedisError, OSError, TimeoutError) as exc:
+            logging.warning("Worker dependency unavailable (%s)", type(exc).__name__)
+            await asyncio.sleep(1)
+
+
 async def main():
+    if configured():
+        credential("AG_WEBHOOK_TOKEN")
+    concurrency = int(os.getenv("AG_WORKER_CONCURRENCY", "1"))
+    if not 1 <= concurrency <= 12:
+        raise ValueError("AG_WORKER_CONCURRENCY must be between 1 and 12")
     engine = make_engine()
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     settings = Settings.load()
@@ -345,13 +382,8 @@ async def main():
             asyncio.TaskGroup() as group,
         ):
             group.create_task(maintenance(sessions, redis, client))
-            while True:
-                try:
-                    if not await run_once(sessions, client, redis, settings):
-                        await asyncio.sleep(0.1)
-                except (SQLAlchemyError, RedisError, OSError, TimeoutError) as exc:
-                    logging.warning("Worker dependency unavailable (%s)", type(exc).__name__)
-                    await asyncio.sleep(1)
+            for _ in range(concurrency):
+                group.create_task(consume(sessions, client, redis, settings))
     finally:
         await engine.dispose()
 

@@ -67,6 +67,17 @@ test("confirmed failure, edited replay, approval and original link", async ({
   page,
 }) => {
   await click(page, "Run scenario");
+  const amount = page.getByLabel("USD per action");
+  await amount.fill("0");
+  await expect(
+    page.getByRole("button", { name: "Run scenario", exact: true }),
+  ).toBeDisabled();
+  await amount.fill("207");
+  await click(page, "Run scenario");
+  await expect(status(page)).toHaveText("Pending");
+  await expect(page.getByRole("dialog")).toContainText("207");
+  await click(page, "Reject");
+  await close(page);
   await run(page, "Service unavailable");
   await expect(status(page)).toHaveText("Dead letter", { timeout: 12000 });
   await expect(

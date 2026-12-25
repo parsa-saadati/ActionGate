@@ -1,4 +1,4 @@
-"""Local asynchronous gateway. The only supported destination is the refund simulator."""
+"""Asynchronous admission for sandbox refunds and operator-configured event delivery."""
 
 import os
 from contextlib import asynccontextmanager
@@ -17,13 +17,13 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.access import RateLimited, Scope, check_submission
+from app.core.access import RateLimited, Scope
 from app.core.management import authenticate
 from app.core.sandbox import Sandbox
 from app.core.security import CHAOS_ORIGIN, AgentIdentity, Execute, verify_action_read
+from app.core.webhook import configured, credential
 from app.db import make_engine
-from app.engine.replay import Refund
-from app.engine.review import submit
+from app.engine.batch import Admissions
 from app.management import router
 from app.models import Agent, Environment, ExecutionAttempt
 from app.seed import AGENTS, ENVIRONMENT
@@ -41,6 +41,12 @@ async def lifespan(app: FastAPI):
         max_rpm=int(os.getenv("SANDBOX_RPM", "100")),
     )
     app.state.keys = {}
+    app.state.admissions = Admissions(identify, int(os.getenv("AG_BATCH_SIZE", "64")))
+    if endpoint := configured():
+        secret = credential("AG_WEBHOOK_KEY")
+        if secret in {os.environ[f"ACTIONGATE_DEMO_KEY_{i}"] for i in (1, 2)}:
+            raise ValueError("Webhook agent requires an independent key")
+        app.state.keys[endpoint.agent_id] = ("AG_WEBHOOK_KEY", secret.encode())
     for i, agent in enumerate(AGENTS, 1):
         name = f"ACTIONGATE_DEMO_KEY_{i}"
         app.state.keys[agent] = (name, os.environ[name].encode())
@@ -93,29 +99,30 @@ async def unavailable(request, exc):
     return error(503, "unavailable")
 
 
-async def identify(db: AsyncSession, request: Request) -> tuple[AgentIdentity, int]:
+async def identify(db: AsyncSession, request: Request, *, lock=False) -> tuple[AgentIdentity, int]:
     try:
         uid = UUID(request.headers.get("x-agent-id", ""))
         name, secret = request.app.state.keys[uid]
     except (ValueError, KeyError) as exc:
         raise PermissionError("unauthorized") from exc
-    row = (
-        await db.execute(
-            select(Agent, Environment.max_rpm)
-            .join(Environment, Agent.environment_id == Environment.id)
-            .where(
-                Agent.id == uid,
-                Agent.environment_id == ENVIRONMENT,
-                Agent.key_ref == f"env:{name}",
-                Agent.is_active,
-                Environment.status == "active",
-                or_(
-                    Environment.expires_at.is_(None),
-                    Environment.expires_at > func.clock_timestamp(),
-                ),
-            )
+    statement = (
+        select(Agent, Environment.max_rpm)
+        .join(Environment, Agent.environment_id == Environment.id)
+        .where(
+            Agent.id == uid,
+            Agent.environment_id == ENVIRONMENT,
+            Agent.key_ref == f"env:{name}",
+            Agent.is_active,
+            Environment.status == "active",
+            or_(
+                Environment.expires_at.is_(None),
+                Environment.expires_at > func.clock_timestamp(),
+            ),
         )
-    ).one_or_none()
+    )
+    if lock:
+        statement = statement.with_for_update(read=True)
+    row = (await db.execute(statement)).one_or_none()
     if not row:
         raise PermissionError("unauthorized")
     agent, rpm = row
@@ -172,29 +179,19 @@ async def execute(request: Request, response: Response):
         if len(raw) + len(chunk) > 65536:
             return error(422, "invalid_request")
         raw.extend(chunk)
-    async with request.app.state.sessions.begin() as db:
-        agent, rpm = await identify(db, request)
-        try:
-            payload, _ = await check_submission(
-                agent,
-                request.headers,
-                bytes(raw),
-                request.app.state.redis,
-                environment_rpm=rpm,
-                sandbox=True,
-            )
-            if payload["method"] not in {"POST", "DELETE"}:
-                return error(422, "invalid_request")
-            if payload["method"] == "POST" or payload["body"]:
-                amount = payload["body"].get("amount")
-                if isinstance(amount, float) and amount.is_integer():
-                    payload["body"]["amount"] = int(amount)
-                Refund.model_validate(payload["body"])
-            result = await submit(db, agent.environment_id, agent.agent_id, payload)
-            if result.created:
-                result.action.gateway_overhead_ms = (perf_counter() - start) * 1000
-        except (ValueError, RecursionError):
-            return error(422, "invalid_request")
+    state = request.app.state
+    try:
+        uid = UUID(request.headers.get("x-agent-id", ""))
+    except ValueError as exc:
+        raise PermissionError("unauthorized") from exc
+    if uid not in state.keys:
+        raise PermissionError("unauthorized")
+    if not hasattr(state, "admissions"):
+        state.admissions = Admissions(identify, int(os.getenv("AG_BATCH_SIZE", "64")))
+    try:
+        result = await state.admissions.submit(uid, request, bytes(raw), start)
+    except (ValueError, RecursionError):
+        return error(422, "invalid_request")
     action = result.action
     timing = {"Server-Timing": f"admission;dur={(perf_counter() - start) * 1000:.3f}"}
     if result.code:

@@ -64,6 +64,7 @@ class Job:
     scenario: str | None
     cached_only: bool
     retry_until: datetime | None
+    target: str = TARGET
 
 
 @dataclass(frozen=True)

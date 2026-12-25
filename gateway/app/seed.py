@@ -1,11 +1,13 @@
 """Optional development fixtures. Only references to keys are stored."""
 
 import asyncio
+import os
 from uuid import UUID
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.core.webhook import configured
 from app.db import make_engine
 from app.models import Agent, Environment, Policy
 
@@ -40,9 +42,12 @@ RULES = [
 
 
 async def seed(conn: AsyncConnection) -> None:
+    rpm = int(os.getenv("AG_INITIAL_RPM", "100"))
+    if rpm < 1:
+        raise ValueError("AG_INITIAL_RPM must be positive")
     await conn.execute(
         insert(Environment)
-        .values(id=ENVIRONMENT, kind="self_hosted", max_rpm=100)
+        .values(id=ENVIRONMENT, kind="self_hosted", max_rpm=rpm)
         .on_conflict_do_nothing(index_elements=["id"])
     )
     for index, agent in enumerate(AGENTS, start=1):
@@ -53,11 +58,42 @@ async def seed(conn: AsyncConnection) -> None:
                 environment_id=ENVIRONMENT,
                 name=f"demo-{index}",
                 key_ref=f"env:ACTIONGATE_DEMO_KEY_{index}",
-                max_rpm=100,
+                max_rpm=rpm,
                 allowed_targets=["http://chaos-upstream:8000"],
             )
             .on_conflict_do_nothing(index_elements=["id"])
         )
+    endpoint = configured()
+    if endpoint:
+        await conn.execute(
+            insert(Agent)
+            .values(
+                id=endpoint.agent_id,
+                environment_id=ENVIRONMENT,
+                name="webhook",
+                key_ref="env:AG_WEBHOOK_KEY",
+                max_rpm=rpm,
+                allowed_targets=[endpoint.origin],
+            )
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+        await conn.execute(
+            insert(Policy)
+            .values(
+                id=endpoint.agent_id,
+                environment_id=ENVIRONMENT,
+                version=1,
+                rule={
+                    "name": "webhook-review",
+                    "priority": 5,
+                    "match": {"method": "POST", "target_pattern": endpoint.url, "conditions": []},
+                    "effect": "REQUIRE_APPROVAL",
+                    "approval_ttl_minutes": 60,
+                },
+            )
+            .on_conflict_do_nothing(index_elements=["id", "version"])
+        )
+        print(f"Webhook agent and review policy ID: {endpoint.agent_id}")
     for policy, rule in zip(POLICIES, RULES, strict=True):
         await conn.execute(
             insert(Policy)

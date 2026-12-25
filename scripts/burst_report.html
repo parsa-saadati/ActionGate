@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ActionGate · Burst report</title>
+<style>
+*{box-sizing:border-box}body{background:#0d1117;color:#e5edf6;font:16px/1.6 system-ui;margin:auto;padding:4vw;max-width:1180px;font-variant-numeric:tabular-nums}header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+b{color:#61e5be}h1{font-size:clamp(25px,4vw,48px);letter-spacing:-.04em;margin:28px 0 0}article,section{margin:24px 0;border-radius:16px;padding:24px;background:#151c25;border:1px solid #293541}span,p{color:#a7bacb}strong{font-size:clamp(20px,3vw,34px);display:block}button,label{border:1px solid #415662;background:#1a2934;color:#ebf9fc;padding:8px 14px;border-radius:7px;cursor:pointer;font:inherit}input[type=range]{accent-color:#61e5be;width:100%;margin:12px 0}canvas{width:100%;height:280px;display:block}#numbers{justify-content:flex-start;gap:28px;margin-bottom:12px}#numbers span{color:inherit}small{color:#a7bacb}label:focus-within{outline:2px solid #61e5be}input[type=file]{opacity:0;width:1px;position:absolute}
+</style>
+<header><b>ActionGate &nbsp; / &nbsp; Burst report</b><label>Open result JSON<input type=file accept=".json" id="file"></label></header>
+<h1 id="title"></h1><p id="meta"></p>
+<section id="cards"></section>
+<article>
+<header id="numbers"></header>
+<canvas id="chart" aria-label="Recorded queue timeline"></canvas>
+<input type="range" id="slider" aria-label="Select sample" min="0">
+<footer><button id="play">Replay</button><b id="time"></b><small>Recorded samples · not a live feed</small></footer>
+</article>
+<p id="info"></p><p id="codes"></p>
+<script>
+const $=id=>document.getElementById(id);
+let data, index, timer;
+const fmt=n=>n.toLocaleString("en-US");
+const series=[["stored","Stored","#91b7ff"],["queued","Queued","#ffc978"],["succeeded","Completed","#61e5be"]];
+function render(){
+  const s=data.samples[index], c=$("chart"), w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio;
+  c.width=w*d;c.height=h*d;
+  const g=c.getContext("2d");g.scale(d,d);
+  g.font="13px system-ui";g.fillStyle="#a7bacb";
+  const x=t=>58+(w-68)*t/data.queue_drained_s, y=n=>h-12-(h-28)*n/data.requests;
+  for(let i=0;i<5;i++){
+    const n=data.requests*i/4;
+    g.fillText(fmt(Math.round(n)),2,y(n)+4);g.fillRect(58,y(n),w-68,.3);
+  }
+  $("numbers").replaceChildren();
+  for(const [k,name,color] of series){
+    g.beginPath();g.moveTo(x(0),y(0));
+    for(const p of data.samples)g.lineTo(x(p.seconds),y(p[k]));
+    g.lineWidth=3;g.strokeStyle=color;g.stroke();
+    const label=document.createElement("span");label.style.color=color;
+    label.textContent=name+"  "+fmt(s[k]);$("numbers").append(label)
+  }
+  g.fillStyle="#0d1117b5";g.fillRect(x(s.seconds),0,w-x(s.seconds),h);
+  g.fillStyle="#fff";g.fillRect(x(s.seconds)-1,2,2,h-12);
+  $("time").textContent=s.seconds.toFixed(2)+" s / "+data.queue_drained_s.toFixed(2)+" s";
+  $("slider").value=index;
+}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Replay"}
+function openReport(r){
+  if(!Array.isArray(r.samples)||!r.samples.length||!r.settings||!r.response_ms||!r.http||!(r.requests>0))throw Error();
+  stop();data=r;index=r.samples.length-1;$("slider").max=index;
+  $("title").textContent=fmt(r.requests)+" requests · "+(r.verified?"Reconciled":"Check failed");
+  $("meta").textContent=[r.measured_at,r.settings.processes+" API processes",r.settings.replicas+" workers × "+r.settings.lanes+" lanes",fmt(r.settings.rpm)+" RPM"].join("   /   ");
+  $("cards").replaceChildren();
+  for(const [k,v] of [["Client write window",r.write_window_ms+" ms"],["Response p95",r.response_ms.p95==null?"—":(r.response_ms.p95/1000).toFixed(2)+" s"],["Queue drained",r.queue_drained_s+" s"],["Simulated refunds",fmt(r.upstream_operations)]]){
+    const t=document.createElement("span");t.textContent=k;
+    const value=document.createElement("strong");value.textContent=v;t.append(value);$("cards").append(t)
+  }
+  $("codes").textContent=Object.entries(r.http).map(([k,v])=>"HTTP "+k+" × "+fmt(v)).join("    /    ")+"   ·   Receipt mismatches "+r.receipt_mismatches+"   ·   Transport errors "+Object.values(r.transport_errors).reduce((a,b)=>a+b,0);
+  $("info").textContent=fmt(r.unique_keys)+" distinct keys on "+fmt(r.connections)+" preconnected sockets. Measurements cover one local burst. The response timer starts at the first write. The completion timer includes queue processing and sampling.";
+  render()
+}
+$("slider").oninput=e=>{stop();index=+e.target.value;render()};
+$("play").onclick=()=>{
+  if(timer)return stop();
+  if(index===data.samples.length-1)index=0;
+  $("play").textContent="Pause";const start=performance.now()/1000-data.samples[index].seconds;
+  timer=setInterval(()=>{while(index+1<data.samples.length&&data.samples[index+1].seconds<=performance.now()/1000-start)index++;
+    render();if(index===data.samples.length-1)stop()},70)
+};
+$("file").onchange=async e=>{try{openReport(JSON.parse(await e.target.files[0].text()))}catch{$("info").textContent="Choose a JSON file generated by scripts.burst."}};
+window.onresize=()=>{if(data)render()};
+openReport(/*RESULT*/);
+</script></html>

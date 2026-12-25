@@ -46,19 +46,19 @@ return 0
 """
 
 
-def keys(uid):
-    prefix = f"ag:{{{uid}}}:circuit:{HOST}"
+def keys(uid, host=HOST):
+    prefix = f"ag:{{{uid}}}:circuit:{host}"
     return prefix, prefix + ":errors"
 
 
-async def breaker(redis, uid, operation, token=""):
-    result = await redis.eval(_SCRIPT, 2, *keys(uid), operation, str(token))
+async def breaker(redis, uid, operation, token="", *, host=HOST):
+    result = await redis.eval(_SCRIPT, 2, *keys(uid, host), operation, str(token))
     if operation not in {"read", "reset"}:
         return result
     state, failures, until_ms = result
     if isinstance(state, bytes):
         state = state.decode()
-    data = {"host": HOST, "state": state, "failures": failures}
+    data = {"host": host, "state": state, "failures": failures}
     if state == "open":
         data["open_until"] = (
             datetime.fromtimestamp(until_ms / 1000, UTC).isoformat().replace("+00:00", "Z")

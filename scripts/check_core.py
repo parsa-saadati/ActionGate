@@ -151,7 +151,7 @@ def exercise(api, chaos, keys):
 
 
 @contextmanager
-def temporary_stack():
+def temporary_stack(*, replicas=2, lanes=1, processes=1, rpm=100):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
     env = dict(
@@ -172,15 +172,23 @@ def temporary_stack():
         AG_BACKOFF_MS="150",
         AG_BACKOFF_CAP_MS="500",
         AG_HOSTED_RETENTION_SECONDS="0",
+        AG_INITIAL_RPM=str(rpm),
+        AG_WORKER_CONCURRENCY=str(lanes),
+        AG_API_PROCESSES=str(processes),
+        AG_BATCH_SIZE="64",
+        AG_WEBHOOK_URL="",
+        AG_WEBHOOK_KEY="",
+        AG_WEBHOOK_TOKEN="",
     )
 
-    def compose(*args, capture=False):
+    def compose(*args, capture=False, input_text=None):
         return subprocess.run(
             ["docker", "compose", "-f", "docker-compose.yml", "-p", name, *args],
             cwd=ROOT,
             env=env,
             check=True,
             text=True,
+            input=input_text,
             stdout=subprocess.PIPE if capture else None,
         ).stdout
 
@@ -189,7 +197,13 @@ def temporary_stack():
 
     try:
         compose(
-            "up", "--build", "--wait", "--wait-timeout", "120", "--scale", "worker=2"
+            "up",
+            "--build",
+            "--wait",
+            "--wait-timeout",
+            "120",
+            "--scale",
+            f"worker={replicas}",
         )
         with (
             httpx.Client(base_url=url("gateway"), trust_env=False, timeout=6) as api,
