@@ -7,22 +7,33 @@ from redis.asyncio import Redis
 _WINDOW = """
 local now = redis.call('TIME')
 local ms = now[1]*1000 + math.floor(now[2]/1000)
+local count = #ARGV - #KEYS
+local allowed = count
 local retry = 0
 for i,key in ipairs(KEYS) do
   redis.call('ZREMRANGEBYSCORE',key,'-inf',ms-60000)
   local excess = redis.call('ZCARD',key) - tonumber(ARGV[i])
+  allowed = math.min(allowed, math.max(0, -excess))
   if excess >= 0 then
     local entry = redis.call('ZRANGE',key,excess,excess,'WITHSCORES')
     retry = math.max(retry, tonumber(entry[2]) + 60000 - ms)
   end
 end
-if retry == 0 then
+if allowed > 0 then
   for _,key in ipairs(KEYS) do
-    redis.call('ZADD',key,ms,ARGV[#KEYS+1])
+    for j=1,allowed do redis.call('ZADD',key,ms,ARGV[#KEYS+j]) end
     redis.call('PEXPIRE',key,60000)
   end
 end
-return math.ceil(retry/1000)
+if allowed == count then return 0 end
+if allowed == 0 then return math.ceil(retry/1000) end
+for i,key in ipairs(KEYS) do
+  if redis.call('ZCARD',key) >= tonumber(ARGV[i]) then
+    local entry = redis.call('ZRANGE',key,0,0,'WITHSCORES')
+    retry = math.max(retry, tonumber(entry[2]) + 60000 - ms)
+  end
+end
+return {allowed,math.ceil(retry/1000)}
 """
 
 
@@ -34,6 +45,13 @@ async def consume(
     agent_rpm: int | None = None,
 ) -> int:
     """Return 0 to admit or the Retry-After seconds. Redis errors propagate to the caller."""
+    return (await consume_batch(redis, environment_id, max_rpm, agent_id, agent_rpm, 1))[0]
+
+
+async def consume_batch(redis, environment_id, max_rpm, agent_id, agent_rpm, count):
+    """Charge both rolling windows in one atomic operation, including partial grants."""
+    if not 1 <= count <= 128:
+        raise ValueError("Invalid batch size")
     prefix = f"ag:{{{environment_id}}}:rpm"
     keys, limits = [prefix], [max_rpm]
     if agent_id is not None:
@@ -43,4 +61,9 @@ async def consume(
         limits.append(agent_rpm)
     if min(limits) < 1:
         raise ValueError("Invalid quota")
-    return await redis.eval(_WINDOW, len(keys), *keys, *limits, uuid4().hex)
+    tokens = [uuid4().hex for _ in range(count)]
+    result = await redis.eval(_WINDOW, len(keys), *keys, *limits, *tokens)
+    if isinstance(result, int):
+        return [result] * count
+    allowed, retry = result
+    return [0] * allowed + [retry] * (count - allowed)

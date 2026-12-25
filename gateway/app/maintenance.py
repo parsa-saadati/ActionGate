@@ -55,8 +55,8 @@ async def maintenance(sessions, redis, client):
                     await sandbox.expire(db)
                     await expire_tasks(db)
                 await cleanup(sessions, redis, client, sandbox)
-            await publish(sessions, redis)
-            await asyncio.sleep(0.2)
+            more = await publish(sessions, redis)
+            await asyncio.sleep(0 if more else 0.1)
         except (SQLAlchemyError, RedisError, httpx.HTTPError, OSError, TimeoutError) as exc:
             logging.warning("Maintenance deferred (%s)", type(exc).__name__)
             await asyncio.sleep(1)

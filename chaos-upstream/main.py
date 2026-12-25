@@ -16,7 +16,9 @@ from starlette.types import Receive, Scope, Send
 
 Outcome = Literal["success", "rate_limit", "unavailable", "invalid", "timeout", "lost_response"]
 MAX_ENVIRONMENTS = 256
-MAX_KEYS = 10_000
+MAX_KEYS = int(os.getenv("CHAOS_MAX_KEYS", "10000"))
+if not 1 <= MAX_KEYS <= 1_000_000:
+    raise ValueError("CHAOS_MAX_KEYS must be between 1 and 1000000")
 
 
 class Plan(BaseModel):

@@ -1,6 +1,6 @@
 # ActionGate
 
-[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Load test](docs/BURST.md)
+[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Sustained load](docs/SUSTAINED.md) · [Burst](docs/BURST.md)
 
 A refund succeeds, then the connection drops. The agent sees a timeout. A second attempt with a new key could pay the customer twice.
 
@@ -19,9 +19,34 @@ https://github.com/user-attachments/assets/4714e43e-af8a-4d59-85b5-a660e79892f2
 | 01:35 | Follow 5,000 signed requests through the queue |
 | 02:01 | Connect a fulfillment service |
 
+## Can ActionGate sustain 5,000 requests per second?
+
+**The local stack handled 600 requests/s for one minute without rejecting a request. At 5,000/s it overloaded.** With four API processes and four worker containers, the client sent 300,000 signed requests over 60 seconds. The gateway accepted 55,540 and returned 244,460 retryable HTTP 503 responses. Every accepted action completed exactly once in the simulator.
+
+| Offered rate | Sent | HTTP 202 | HTTP 503 | Completed at ~60 s | Receipt p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 400/s | 24,000 | 24,000 | 0 | 23,911 | 115 ms |
+| 500/s | 30,000 | 30,000 | 0 | 29,894 | 156 ms |
+| 600/s | 36,000 | 36,000 | 0 | 35,705 | 290 ms |
+| 5,000/s · 4 API, 4 workers | 300,000 | 55,540 | 244,460 | 26,025 | 1,612 ms |
+| 5,000/s · 2 API, 6 workers | 300,000 | 35,074 | 264,926 | 34,575 | 1,151 ms |
+
+![Stored actions and completed operations during overload and recovery](docs/sustained/queue.svg)
+
+At 600/s, two API processes and six workers completed all 36,000 operations by the next sample at 61 seconds. Under the full 5,000/s load that same configuration completed 576 operations/s during the minute. It rejected more submissions and left only 179 unfinished at the end of traffic. The chart shows the four-worker run.
+
+The original worker could scan thousands of jobs to claim one. An index on unfinished work, grouped transactions and batched Redis checks helped raise the observed completion rate under overload from **64 to 433 operations/s**. The baseline client ran out of free connections. With bounded admission, the optimized run sent the full workload. The queue still grew by roughly 29,000 unfinished operations during the minute and cleared about 47 seconds later.
+
+```sh
+uv run --project gateway --locked python -m scripts.sustained --rate 600 --connections 512 --processes 2 --replicas 6
+uv run --project gateway --locked python -m scripts.sustained --rate 5000 --drain 180
+```
+
+[Read the methodology, service settings, query plans and raw samples](docs/SUSTAINED.md). These are separate Docker runs with tuned settings and a local simulator. The test saves JSON and exits nonzero when the target is missed.
+
 ## What happens when 5,000 requests arrive together?
 
-We opened 5,000 connections in Docker and wrote all signed requests in **87 ms**. The first run returned 313 HTTP 503s. After grouping database writes with the same worker count, all 5,000 requests received receipts. The simulator recorded one operation per unique key.
+In the earlier burst experiment shown in the video, we opened 5,000 connections in Docker and wrote all signed requests in **87 ms**. The first run returned 313 HTTP 503s. After grouping database writes with the same worker count, all 5,000 requests received receipts. The simulator recorded one operation per unique key.
 
 | Workload | HTTP responses | Completed operations | Time to drain |
 | --- | --- | ---: | ---: |
@@ -29,7 +54,7 @@ We opened 5,000 connections in Docker and wrote all signed requests in **87 ms**
 | 1,000 repeats among 5,000 | 4,000 accepted, 851 cached, 149 in progress | 4,000 | 20.16 s |
 | 100 requests per minute allowed | 100 accepted, 4,900 rate limited | 100 | 4.00 s |
 
-In the unique-key run, 95% of responses arrived within 9.33 seconds. This measures a single local burst. Sustained throughput, public network latency and payment provider capacity remain unmeasured.
+In the unique-key run, 95% of responses arrived within 9.33 seconds. This measures a single local burst. Public network latency and real payment provider capacity remain unmeasured.
 
 ```sh
 uv run --locked --project gateway python -m scripts.burst

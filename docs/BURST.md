@@ -2,6 +2,8 @@
 
 A support workflow can deliver thousands of cancellation events after reconnecting. The important questions are how many actions persist, how long the queue takes to drain, and whether retries create additional effects. This experiment runs the signed HTTP route and the real PostgreSQL, Redis and worker processes against an isolated refund simulator.
 
+These burst recordings predate the worker and queue optimizations. See the [one-minute test](SUSTAINED.md) for controlled arrivals, overload responses and the cost of draining a growing queue.
+
 ## Recorded runs
 
 | Run and raw samples | HTTP results | Completed operations | Response p95 | Drained |

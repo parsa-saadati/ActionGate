@@ -253,7 +253,12 @@ class Dispatch(ActionChild, Base):
         Check("queued_version > 0 AND attempt_number > 0", name="sequence"),
         Check("status IN ('ready','claimed','done','cancelled')", name="status"),
         Check("status <> 'claimed' OR lease_until IS NOT NULL", name="lease"),
-        Index("ix_dispatch_ready", "not_before", postgresql_where=text("status='ready'")),
+        Index(
+            "ix_dispatch_pending",
+            "not_before",
+            "id",
+            postgresql_where=text("status IN ('ready','claimed')"),
+        ),
     )
     queued_version: Mapped[int]
     attempt_number: Mapped[int]
@@ -287,6 +292,8 @@ class AuditEvent(Scoped, Base):
 
 class EventOutbox(Base):
     __tablename__ = "event_outbox"
+    __table_args__ = (Index("ix_outbox_order", "occurred_at", "event_id"),)
+    occurred_at: Mapped[Instant]
     event_id: Mapped[UUID] = mapped_column(
         ForeignKey("audit_events.id", ondelete="CASCADE"), primary_key=True
     )

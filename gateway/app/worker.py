@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 from urllib.parse import urlsplit
@@ -10,14 +11,15 @@ from urllib.parse import urlsplit
 import httpx
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.core.circuits import breaker
+from app.core.circuits import breaker_batch
 from app.core.security import CHAOS_ORIGIN
 from app.core.webhook import configured, credential
 from app.db import make_engine
+from app.engine.completion import finish_successes
 from app.engine.retry import (
     CAPABILITY_VERSION,
     LEASE,
@@ -134,7 +136,7 @@ def save_result(db, item, action, env, result, elapsed_ms, now, settings):
             )
 
 
-async def eligible(db, action, env, now):
+async def eligible(db, action, env, now, agent):
     endpoint = configured()
     event = (
         endpoint
@@ -149,11 +151,6 @@ async def eligible(db, action, env, now):
         or action.request["method"] != "POST"
     ):
         return False
-    agent = await db.scalar(
-        select(Agent)
-        .where(Agent.id == action.agent_id, Agent.environment_id == env.id, Agent.is_active)
-        .with_for_update(read=True)
-    )
     if not agent or (endpoint.origin if event else CHAOS_ORIGIN) not in agent.allowed_targets:
         return False
     if action.policy_decision == "REQUIRE_APPROVAL":
@@ -168,187 +165,286 @@ async def eligible(db, action, env, now):
     return action.policy_decision == "ALLOW"
 
 
+def candidates(limit):
+    # Lock only the leading due rows before joining the much wider action history.
+    # A literal partial-index predicate also works with PostgreSQL generic plans.
+    blocked = select(Environment.id).where(
+        Environment.kind != "sandbox", Environment.id != ENVIRONMENT
+    )
+    return (
+        select(Dispatch.id)
+        .where(
+            text("dispatch.status IN ('ready','claimed')"),
+            Dispatch.not_before <= func.now(),
+            or_(Dispatch.lease_until.is_(None), Dispatch.lease_until <= func.now()),
+            Dispatch.environment_id.not_in(blocked),
+        )
+        .order_by(Dispatch.not_before, Dispatch.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .cte()
+        .prefix_with("MATERIALIZED")
+    )
+
+
 async def claim(sessions, redis=None, settings=DEFAULTS) -> Job | None:
+    jobs = await claim_many(sessions, redis, settings, 1)
+    return jobs[0] if jobs else None
+
+
+async def claim_many(sessions, redis, settings, limit):
     async with sessions.begin() as db:
-        row = (
+        due = candidates(limit)
+        rows = (
             await db.execute(
                 work_query()
-                .where(
-                    or_(
-                        and_(
-                            Dispatch.status == "ready",
-                            Dispatch.not_before <= func.now(),
-                            or_(Dispatch.lease_until.is_(None), Dispatch.lease_until <= func.now()),
-                        ),
-                        and_(Dispatch.status == "claimed", Dispatch.lease_until <= func.now()),
-                    )
-                )
+                .join(due, due.c.id == Dispatch.id)
                 .order_by(Dispatch.not_before, Dispatch.id)
-                .limit(1)
-                .with_for_update(skip_locked=True, of=(Dispatch, ActionRequest))
+                .with_for_update(skip_locked=True, of=ActionRequest)
             )
-        ).one_or_none()
-        if not row:
-            return None
-        item, action, env = row
-        # Avoid waiting on expiry/revocation while holding a dispatch lock.
-        if not await db.scalar(
-            select(Environment.id)
-            .where(Environment.id == env.id)
-            .with_for_update(read=True, skip_locked=True)
-        ):
-            return None
-        await db.refresh(env)
-        now = await db.scalar(select(func.clock_timestamp()))
-        if item.status == "claimed":
-            if action.status == "executing" and action.version == item.queued_version + 1:
-                started = item.started_at or action.first_sent_at
-                save_result(
-                    db, *row, UNKNOWN, (now - started).total_seconds() * 1000, now, settings
-                )
-            else:
-                item.status = "cancelled"
-            return None
-        if action.status != "queued" or action.version != item.queued_version:
-            item.status = "cancelled"
-            return None
-        uncertain = False
-        if item.attempt_number > 1:
-            previous = await db.scalar(
-                select(ExecutionAttempt).where(
-                    ExecutionAttempt.environment_id == env.id,
-                    ExecutionAttempt.action_id == action.id,
-                    ExecutionAttempt.attempt_number == item.attempt_number - 1,
-                )
+        ).all()
+        if not rows:
+            return []
+        # Re-read locked scope rows after selecting the queue. Skip revocations in progress.
+        envs = set(
+            await db.scalars(
+                select(Environment)
+                .where(Environment.id.in_({e.id for _, _, e in rows}))
+                .execution_options(populate_existing=True)
+                .with_for_update(read=True, skip_locked=True)
             )
-            if not previous or not previous.next_retry_at:
-                item.status = "cancelled"
-                return None
-            uncertain = previous.outcome == "uncertain"
-        until = deadline(action, env, settings)
-        allowed = await eligible(db, action, env, now)
-        if uncertain and (not allowed or not until or now >= until):
-            item.status = "cancelled"
-            await stop_uncertain_retry(db, action)
-            return None
-        if not allowed:
-            item.status = "cancelled"
-            action.status = "expired"
-            action.completed_at = now
-            action.version += 1
-            return None
-        if redis is not None:
-            wait = await breaker(
-                redis,
-                env.id,
-                "acquire",
-                item.id,
-                host=urlsplit(action.request["target_url"]).hostname,
-            )
-            if wait:
-                # Defer checks briefly so a manual reset wakes work promptly.
-                # Preserve the retry's original not_before and attempt number.
-                item.lease_until = now + timedelta(milliseconds=min(1000, wait))
-                return None
-        now = await db.scalar(select(func.clock_timestamp()))
-        if not active(env, now):
-            return None
-        item.status = "claimed"
-        item.lease_until = now + LEASE
-        item.started_at = now
-        action.status = "executing"
-        action.version += 1
-        if action.first_sent_at is None:
-            action.first_sent_at = now
-            action.capability_version = CAPABILITY_VERSION
-            retention = settings.retention(env.kind == "sandbox")
-            if retention and action.request["target_url"] == TARGET:
-                action.retry_until = now + timedelta(seconds=retention)
-        return Job(
-            item.id,
-            action.version,
-            action.upstream_key,
-            action.request["body"],
-            env.id,
-            item.attempt_number,
-            action.scenario if env.kind == "sandbox" else None,
-            uncertain,
-            until,
-            action.request["target_url"],
         )
+        agents = {
+            (a.environment_id, a.id): a
+            for a in await db.scalars(
+                select(Agent)
+                .where(Agent.id.in_({a.agent_id for _, a, _ in rows}), Agent.is_active)
+                .order_by(Agent.id)
+                .with_for_update(read=True)
+            )
+        }
+        now = await db.scalar(select(func.clock_timestamp()))
+        ready = []
+        for row in rows:
+            _, action, env = row
+            if env in envs:
+                agent = agents.get((env.id, action.agent_id))
+                state = await prepare(db, row, agent, now, settings)
+                if state is not None:
+                    ready.append((*row, *state))
+        if not ready:
+            return []
+        waits = (
+            await breaker_batch(
+                redis,
+                [
+                    (env.id, urlsplit(action.request["target_url"]).hostname, "acquire", item.id)
+                    for item, action, env, _, _ in ready
+                ],
+            )
+            if redis is not None
+            else [0] * len(ready)
+        )
+        now = await db.scalar(select(func.clock_timestamp()))
+        jobs = []
+        for (item, action, env, uncertain, until), wait in zip(ready, waits, strict=True):
+            if wait:
+                item.lease_until = now + timedelta(milliseconds=min(1000, wait))
+            elif active(env, now):
+                jobs.append(start_job(item, action, env, uncertain, until, now, settings))
+        return jobs
+
+
+async def prepare(db, row, agent, now, settings):
+    item, action, env = row
+    if item.status == "claimed":
+        if action.status == "executing" and action.version == item.queued_version + 1:
+            started = item.started_at or action.first_sent_at
+            save_result(db, *row, UNKNOWN, (now - started).total_seconds() * 1000, now, settings)
+        else:
+            item.status = "cancelled"
+        return None
+    if action.status != "queued" or action.version != item.queued_version:
+        item.status = "cancelled"
+        return None
+    uncertain = False
+    if item.attempt_number > 1:
+        previous = await db.scalar(
+            select(ExecutionAttempt).where(
+                ExecutionAttempt.environment_id == env.id,
+                ExecutionAttempt.action_id == action.id,
+                ExecutionAttempt.attempt_number == item.attempt_number - 1,
+            )
+        )
+        if not previous or not previous.next_retry_at:
+            item.status = "cancelled"
+            return None
+        uncertain = previous.outcome == "uncertain"
+    until = deadline(action, env, settings)
+    allowed = await eligible(db, action, env, now, agent)
+    if uncertain and (not allowed or not until or now >= until):
+        item.status = "cancelled"
+        await stop_uncertain_retry(db, action)
+        return None
+    if not allowed:
+        item.status = "cancelled"
+        action.status = "expired"
+        action.completed_at = now
+        action.version += 1
+        return None
+    return uncertain, until
+
+
+def start_job(item, action, env, uncertain, until, now, settings):
+    item.status = "claimed"
+    item.lease_until = now + LEASE
+    item.started_at = now
+    action.status = "executing"
+    action.version += 1
+    if action.first_sent_at is None:
+        action.first_sent_at = now
+        action.capability_version = CAPABILITY_VERSION
+        retention = settings.retention(env.kind == "sandbox")
+        if retention and action.request["target_url"] == TARGET:
+            action.retry_until = now + timedelta(seconds=retention)
+    return Job(
+        item.id,
+        action.version,
+        action.upstream_key,
+        action.request["body"],
+        env.id,
+        item.attempt_number,
+        action.scenario if env.kind == "sandbox" else None,
+        uncertain,
+        until,
+        action.request["target_url"],
+    )
 
 
 async def finish(sessions, job: Job, result: Result, latency_ms: float, settings=DEFAULTS):
+    saved = await finish_many(sessions, [(job, result, latency_ms)], settings)
+    return bool(saved)
+
+
+async def finish_many(sessions, completed, settings):
+    results = {job.dispatch_id: (job, result, latency) for job, result, latency in completed}
+    accepted = []
     async with sessions.begin() as db:
-        await db.scalar(
-            select(Environment.id)
-            .where(Environment.id == job.environment_id)
-            .with_for_update(read=True)
+        scopes = set(
+            await db.scalars(
+                select(Environment.id)
+                .where(
+                    Environment.id.in_({job.environment_id for job, _, _ in completed}),
+                    or_(Environment.kind == "sandbox", Environment.id == ENVIRONMENT),
+                )
+                .order_by(Environment.id)
+                .with_for_update(read=True)
+            )
         )
-        row = (
+        successes = [
+            r
+            for r in results.values()
+            if r[0].environment_id in scopes
+            and r[1].status == "succeeded"
+            and r[1].outcome == "success"
+        ]
+        if len(successes) > 1:
+            saved = await finish_successes(db, successes)
+            for dispatch_id in saved:
+                job, result, _ = results.pop(dispatch_id)
+                accepted.append((job, result))
+            if not results:
+                return accepted
+        rows = (
             await db.execute(
                 work_query()
                 .where(
-                    Dispatch.id == job.dispatch_id,
-                    Dispatch.environment_id == job.environment_id,
+                    Dispatch.id.in_(results.keys()),
                     Dispatch.status == "claimed",
                     ActionRequest.status == "executing",
-                    ActionRequest.version == job.version,
                 )
+                .order_by(Dispatch.id)
                 .with_for_update(of=(Dispatch, ActionRequest))
             )
-        ).one_or_none()
-        if not row:
-            return False
+        ).all()
         now = await db.scalar(select(func.clock_timestamp()))
-        save_result(db, *row, result, latency_ms, now, settings)
-        action = row[1]
-        parent = action.replay_of if action.status == "succeeded" else None
-        while parent:
-            await db.execute(
-                update(DeadLetterItem)
-                .where(
-                    DeadLetterItem.environment_id == action.environment_id,
-                    DeadLetterItem.action_id == parent,
-                    DeadLetterItem.resolved_at.is_(None),
-                )
-                .values(resolved_at=now)
-            )
-            parent = await db.scalar(
-                select(ActionRequest.replay_of).where(
-                    ActionRequest.environment_id == action.environment_id,
-                    ActionRequest.id == parent,
-                )
-            )
-        return True
+        for item, action, env in rows:
+            job, result, latency = results[item.id]
+            if job.environment_id != env.id or job.version != action.version:
+                continue
+            save_result(db, item, action, env, result, latency, now, settings)
+            accepted.append((job, result))
+            if action.status == "succeeded" and action.replay_of:
+                await close_ancestors(db, action, now)
+    return accepted
 
 
-async def run_once(sessions, client, redis=None, settings=DEFAULTS) -> bool:
-    job = await claim(sessions, redis, settings)
-    if not job:
-        return False
+async def close_ancestors(db, action, now):
+    parent = action.replay_of
+    while parent:
+        await db.execute(
+            update(DeadLetterItem)
+            .where(
+                DeadLetterItem.environment_id == action.environment_id,
+                DeadLetterItem.action_id == parent,
+                DeadLetterItem.resolved_at.is_(None),
+            )
+            .values(resolved_at=now)
+        )
+        parent = await db.scalar(
+            select(ActionRequest.replay_of).where(
+                ActionRequest.environment_id == action.environment_id,
+                ActionRequest.id == parent,
+            )
+        )
+
+
+async def execute_job(client, job):
     start = monotonic()
     if job.cached_only and (not job.retry_until or datetime.now(UTC) >= job.retry_until):
         result = UNKNOWN
     else:
         result = await send(client, job) if job.target == TARGET else await deliver(job)
-    elapsed = (monotonic() - start) * 1000
-    if await finish(sessions, job, result, elapsed, settings) and redis is not None:
-        failure = result.code is None or result.code >= 500
-        await breaker(
-            redis,
-            job.environment_id,
-            "failure" if failure else "success",
-            job.dispatch_id,
-            host=urlsplit(job.target).hostname,
-        )
+    return job, result, (monotonic() - start) * 1000
+
+
+async def run_once(sessions, client, redis=None, settings=DEFAULTS, limit=1) -> bool:
+    jobs = await claim_many(sessions, redis, settings, limit)
+    if not jobs:
+        return False
+    # Claims are committed before I/O. Flush completed results even when a sibling stalls.
+    jobs_in_flight = [asyncio.create_task(execute_job(client, j)) for j in jobs]
+    pending = set(jobs_in_flight)
+    try:
+        while pending:
+            done, pending = await asyncio.wait(pending, timeout=0.05)
+            if not done:
+                continue
+            saved = await finish_many(sessions, [task.result() for task in done], settings)
+            if redis is not None:
+                await breaker_batch(
+                    redis,
+                    [
+                        (
+                            job.environment_id,
+                            urlsplit(job.target).hostname,
+                            "failure" if result.code is None or result.code >= 500 else "success",
+                            job.dispatch_id,
+                        )
+                        for job, result in saved
+                    ],
+                )
+    finally:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*jobs_in_flight, return_exceptions=True)
     return True
 
 
-async def consume(sessions, client, redis, settings):
+async def consume(sessions, client, redis, settings, limit):
     while True:
         try:
-            if not await run_once(sessions, client, redis, settings):
+            if not await run_once(sessions, client, redis, settings, limit):
                 await asyncio.sleep(0.1)
         except (SQLAlchemyError, RedisError, OSError, TimeoutError) as exc:
             logging.warning("Worker dependency unavailable (%s)", type(exc).__name__)
@@ -359,8 +455,8 @@ async def main():
     if configured():
         credential("AG_WEBHOOK_TOKEN")
     concurrency = int(os.getenv("AG_WORKER_CONCURRENCY", "1"))
-    if not 1 <= concurrency <= 12:
-        raise ValueError("AG_WORKER_CONCURRENCY must be between 1 and 12")
+    if not 1 <= concurrency <= 48:
+        raise ValueError("AG_WORKER_CONCURRENCY must be between 1 and 48")
     engine = make_engine()
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     settings = Settings.load()
@@ -377,16 +473,23 @@ async def main():
                 headers={"X-Chaos-Token": os.environ["CHAOS_TOKEN"]},
                 trust_env=False,
                 follow_redirects=False,
+                limits=httpx.Limits(
+                    max_connections=concurrency + 2, max_keepalive_connections=concurrency + 2
+                ),
                 timeout=15,
             ) as client,
             asyncio.TaskGroup() as group,
         ):
             group.create_task(maintenance(sessions, redis, client))
-            for _ in range(concurrency):
-                group.create_task(consume(sessions, client, redis, settings))
+            group.create_task(consume(sessions, client, redis, settings, concurrency))
     finally:
         await engine.dispose()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.platform == "linux":
+        import uvloop
+
+        uvloop.run(main())
+    else:
+        asyncio.run(main())

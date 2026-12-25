@@ -64,3 +64,16 @@ async def breaker(redis, uid, operation, token="", *, host=HOST):
             datetime.fromtimestamp(until_ms / 1000, UTC).isoformat().replace("+00:00", "Z")
         )
     return data
+
+
+async def breaker_batch(redis, calls):
+    """Pipeline independent Lua checks. A half-open circuit still grants one probe."""
+    if not calls:
+        return []
+    if len(calls) == 1:
+        uid, host, operation, token = calls[0]
+        return [await breaker(redis, uid, operation, token, host=host)]
+    async with redis.pipeline(transaction=False) as pipe:
+        for uid, host, operation, token in calls:
+            pipe.eval(_SCRIPT, 2, *keys(uid, host), operation, str(token))
+        return await pipe.execute()

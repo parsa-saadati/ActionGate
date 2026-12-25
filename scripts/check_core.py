@@ -151,7 +151,9 @@ def exercise(api, chaos, keys):
 
 
 @contextmanager
-def temporary_stack(*, replicas=2, lanes=1, processes=1, rpm=100):
+def temporary_stack(
+    *, replicas=2, lanes=1, processes=1, rpm=100, pending=8192, access_log=True
+):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
     env = dict(
@@ -173,9 +175,12 @@ def temporary_stack(*, replicas=2, lanes=1, processes=1, rpm=100):
         AG_BACKOFF_CAP_MS="500",
         AG_HOSTED_RETENTION_SECONDS="0",
         AG_INITIAL_RPM=str(rpm),
+        CHAOS_MAX_KEYS=str(max(10000, rpm)),
         AG_WORKER_CONCURRENCY=str(lanes),
         AG_API_PROCESSES=str(processes),
         AG_BATCH_SIZE="64",
+        AG_PENDING_LIMIT=str(pending),
+        AG_ACCESS_LOG=str(access_log).lower(),
         AG_WEBHOOK_URL="",
         AG_WEBHOOK_KEY="",
         AG_WEBHOOK_TOKEN="",

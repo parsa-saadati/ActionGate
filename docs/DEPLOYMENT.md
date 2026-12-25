@@ -24,11 +24,18 @@ The initialization job migrates PostgreSQL and seeds missing agents and rules. I
 | --- | ---: | --- |
 | `AG_API_PROCESSES` | 1 | Uvicorn processes in the gateway container |
 | `AG_BATCH_SIZE` | 64 | Maximum signed submissions per agent per transaction, from 1 to 128. Processing starts as soon as work is available. |
-| `AG_WORKER_CONCURRENCY` | 1 | Concurrent jobs in each worker container, from 1 to 12 |
+| `AG_WORKER_CONCURRENCY` | 1 | Concurrent jobs per worker and the maximum jobs claimed in one transaction, from 1 to 48 |
+| `AG_PENDING_LIMIT` | 8192 | Maximum waiting requests per agent per API process, from 1 to 8192, excluding the active batch. Saturation returns 503 and a one-second retry hint before creating a receipt. |
+| `AG_ACCESS_LOG` | true | Uvicorn access logs on the gateway and simulator. Disabling them leaves database audit records enabled. |
+| `CHAOS_MAX_KEYS` | 10000 | Maximum retained keys per simulator environment. Raising it costs memory. |
 | `AG_INITIAL_RPM` | 100 | Requests per minute when seeding persistent agents and their environment. Existing quotas survive a restart. |
 | `SANDBOX_RPM` | 100 | Limit for each new visitor sandbox |
 
 Run `docker compose up --wait --scale worker=4` to run four worker containers. Allow PostgreSQL connections for each API process, worker, monitoring client and migration job. Check database waits and upstream quotas before increasing concurrency. Use the [isolated burst test](BURST.md) to compare settings without touching the application volume. If a submission times out, preserve the signed payload and business key, then refresh the signature timestamp before submitting again.
+
+The [sustained load test](SUSTAINED.md) uses a smaller waiting limit to return overload responses promptly. A bounded admission queue still allows the durable PostgreSQL dispatch queue to grow. Monitor the age of the oldest ready job and the number of unreported events alongside HTTP latency. Tune the agent and environment budgets to match worker and receiver capacity. On overload, wait at least the indicated interval and apply jitter and a retry budget. Preserve the same operation key.
+
+Migration `0003` indexes pending dispatches and backfills timestamps for unpublished events. On a populated instance, plan for table locks and index construction. Allow running workers to finish before upgrading the gateway and workers together. The previous database schema cannot serve the updated event publisher.
 
 ## Network and session boundary
 

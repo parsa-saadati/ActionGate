@@ -1,6 +1,7 @@
 """Coalesce signed HTTP requests by principal. Futures settle only after commit."""
 
 import asyncio
+import os
 from collections import deque
 from dataclasses import dataclass
 from time import perf_counter
@@ -8,14 +9,18 @@ from time import perf_counter
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.core.access import RateLimited, check_submission
-from app.core.limits import consume
-from app.core.security import verify_execute
+from app.core.access import RateLimited
+from app.core.limits import consume_batch
+from app.core.security import authorize_target, verify_execute
 from app.core.webhook import configured, validate_body
 from app.engine.idempotency import INITIAL, existing, fingerprint, schedule
 from app.engine.replay import Refund
 from app.engine.review import rules
 from app.models import ActionRequest
+
+
+class Overloaded(Exception):
+    """Too many submissions awaiting admission for this agent."""
 
 
 @dataclass
@@ -32,16 +37,22 @@ class Admissions:
             raise ValueError("AG_BATCH_SIZE must be 1..128")
         self.identify = identify
         self.size = size
+        self.limit = int(os.getenv("AG_PENDING_LIMIT", "8192"))
+        if not 1 <= self.limit <= 8192:
+            raise ValueError("AG_PENDING_LIMIT must be 1..8192")
         self.pending = {}
+        self.saturated = set()
         self.tasks = set()
 
     async def submit(self, uid, request, raw, start):
         fresh = uid not in self.pending
         queue = self.pending.setdefault(uid, deque())
-        if len(queue) >= 8192:
-            raise TimeoutError("Admission queue full")
+        if len(queue) >= self.limit:
+            raise Overloaded
         future = asyncio.get_running_loop().create_future()
         queue.append(Entry(request, raw, start, future))
+        if len(queue) == self.limit:
+            self.saturated.add(str(uid).encode())
         if fresh:
             task = asyncio.create_task(self.drain(uid, queue))
             self.tasks.add(task)
@@ -52,14 +63,12 @@ class Admissions:
         try:
             while queue:
                 batch = [queue.popleft() for _ in range(min(len(queue), self.size))]
+                self.saturated.discard(str(uid).encode())
                 state = batch[0].request.app.state
                 try:
                     async with state.sessions.begin() as db:
                         agent, rpm = await self.identify(db, batch[0].request, lock=True)
-                        checked = await asyncio.gather(
-                            *(validate(e, agent, rpm, state.redis) for e in batch),
-                            return_exceptions=True,
-                        )
+                        checked = await validate_batch(batch, agent, rpm, state.redis)
                         results = await store(db, agent, batch, checked)
                 except Exception as exc:
                     results = [exc] * len(batch)
@@ -71,26 +80,46 @@ class Admissions:
                             e.future.set_result(result)
         finally:
             self.pending.pop(uid, None)
+            self.saturated.discard(str(uid).encode())
 
 
-async def validate(entry, agent, rpm, redis):
+async def validate_batch(batch, agent, rpm, redis):
+    checked = []
+    signed = []
     endpoint = configured()
-    if endpoint and agent.agent_id == endpoint.agent_id:
-        payload = verify_execute(agent, entry.request.headers, entry.raw)
-        if (
-            payload["method"] != "POST"
-            or payload["target_url"] != endpoint.url
-            or endpoint.origin not in agent.allowed_targets
-        ):
-            raise PermissionError("target_forbidden")
-        validate_body(payload["body"])
-        wait = await consume(redis, agent.environment_id, rpm, agent.agent_id, agent.max_rpm)
-        if wait:
-            raise RateLimited(wait)
-        return payload
-    payload, _ = await check_submission(
-        agent, entry.request.headers, entry.raw, redis, environment_rpm=rpm, sandbox=True
-    )
+    webhook = endpoint and agent.agent_id == endpoint.agent_id
+    for i, entry in enumerate(batch):
+        try:
+            payload = verify_execute(agent, entry.request.headers, entry.raw)
+            if webhook:
+                if (
+                    payload["method"] != "POST"
+                    or payload["target_url"] != endpoint.url
+                    or endpoint.origin not in agent.allowed_targets
+                ):
+                    raise PermissionError("target_forbidden")
+                validate_body(payload["body"])
+            signed.append(i)
+            checked.append(payload)
+        except (ValueError, PermissionError, RecursionError) as exc:
+            checked.append(exc)
+    if signed:
+        waits = await consume_batch(
+            redis, agent.environment_id, rpm, agent.agent_id, agent.max_rpm, len(signed)
+        )
+        for i, wait in zip(signed, waits, strict=True):
+            if wait:
+                checked[i] = RateLimited(wait)
+            elif not webhook:
+                try:
+                    await check_refund(agent, checked[i])
+                except (ValueError, PermissionError) as exc:
+                    checked[i] = exc
+    return checked
+
+
+async def check_refund(agent, payload):
+    await authorize_target(agent, payload["target_url"], sandbox=True)
     if payload["method"] not in {"POST", "DELETE"}:
         raise ValueError("Unsupported operation")
     if payload["method"] == "POST" or payload["body"]:
@@ -126,6 +155,7 @@ async def store(db, agent, batch, checked):
     policy = await rules(db, uid)
     inserts = []
     decisions = {}
+    denied_at = None
     # Use one lock order across processes when two batches overlap on multiple keys.
     for key in sorted(by_key.keys() - found.keys()):
         for i in by_key[key]:
@@ -135,6 +165,8 @@ async def store(db, agent, batch, checked):
             except ValueError as exc:
                 results[i] = exc
                 continue
+            if decision.effect == "DENY" and denied_at is None:
+                denied_at = await db.scalar(select(func.now()))
             decisions[key] = (i, decision)
             inserts.append(
                 {
@@ -147,7 +179,7 @@ async def store(db, agent, batch, checked):
                     "matched_policy_id": decision.policy_id,
                     "policy_version": decision.policy_version,
                     "status": INITIAL[decision.effect],
-                    "completed_at": func.now() if decision.effect == "DENY" else None,
+                    "completed_at": denied_at if decision.effect == "DENY" else None,
                     "gateway_overhead_ms": (perf_counter() - batch[i].start) * 1000,
                 }
             )
@@ -155,9 +187,10 @@ async def store(db, agent, batch, checked):
     if inserts:
         winners = await db.scalars(
             insert(ActionRequest)
-            .values(inserts)
             .on_conflict_do_nothing(constraint="uq_action_key")
-            .returning(ActionRequest)
+            .returning(ActionRequest),
+            inserts,
+            execution_options={"render_nulls": True},
         )
         for row in winners:
             key = row.idempotency_key

@@ -9,7 +9,7 @@ from app.core.security import CHAOS_ORIGIN
 from app.engine.idempotency import Decision, admit
 from app.models import ActionRequest, Agent, AuditEvent, Dispatch, ExecutionAttempt
 from app.seed import AGENTS, ENVIRONMENT
-from app.worker import Result, claim, finish, run_once
+from app.worker import DEFAULTS, Result, claim, claim_many, finish, finish_many, run_once
 
 
 @pytest.fixture
@@ -88,3 +88,34 @@ async def test_invalid_work_cannot_reach_the_simulator(sessions, queued, reason)
         assert not await db.scalar(select(ExecutionAttempt))
         action = await db.get(ActionRequest, queued.id)
         assert action.status == ("queued" if reason == "stale_version" else "expired")
+
+
+async def test_bulk_completion_fences_stale_results(sessions, queued):
+    async with sessions.begin() as db:
+        for i in range(3):
+            key = f"more-{i}"
+            await admit(
+                db,
+                environment_id=ENVIRONMENT,
+                agent_id=AGENTS[0],
+                header_key=key,
+                request=queued.request | {"idempotency_key": key},
+                decision=Decision("ALLOW"),
+            )
+    jobs = await claim_many(sessions, None, DEFAULTS, 4)
+    assert len(jobs) == 4
+    success = Result("succeeded", "success", 200, {"refunded": 80})
+    assert await finish(sessions, jobs[0], success, 1)
+    results = [(job, success, 3) for job in jobs[:3]]
+    results.append((jobs[3], Result("failed_fast", "permanent_failure", 400), 2))
+    saved = await finish_many(sessions, results, DEFAULTS)
+    assert {job.dispatch_id for job, _ in saved} == {j.dispatch_id for j in jobs[1:]}
+    assert not await finish_many(sessions, results, DEFAULTS)
+    async with sessions() as db:
+        rows = (await db.scalars(select(ActionRequest))).all()
+        assert (
+            sum(r.status == "succeeded" and r.response_body == {"refunded": 80} for r in rows) == 3
+        )
+        assert sum(r.status == "failed_fast" for r in rows) == 1
+        assert len((await db.scalars(select(ExecutionAttempt))).all()) == 4
+        assert len((await db.scalars(select(AuditEvent))).all()) == 12

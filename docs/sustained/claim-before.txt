@@ -1,0 +1,46 @@
+  status   | count
+-----------+-------
+ succeeded |  2604
+ executing |     6
+ queued    | 15703
+(3 rows)
+
+ count
+-------
+   131
+(1 row)
+
+                                                                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=835.09..835.10 rows=1 width=74) (actual time=263.893..263.897 rows=1 loops=1)
+   Buffers: shared hit=47447
+   ->  LockRows  (cost=835.09..836.04 rows=76 width=74) (actual time=263.891..263.895 rows=1 loops=1)
+         Buffers: shared hit=47447
+         ->  Sort  (cost=835.09..835.28 rows=76 width=74) (actual time=263.601..263.607 rows=17 loops=1)
+               Sort Key: d.not_before, d.id
+               Sort Method: quicksort  Memory: 1979kB
+               Buffers: shared hit=47389
+               ->  Nested Loop  (cost=19.79..834.71 rows=76 width=74) (actual time=0.064..236.651 rows=15699 loops=1)
+                     Buffers: shared hit=47383
+                     ->  Hash Join  (cost=19.50..775.78 rows=76 width=84) (actual time=0.048..77.031 rows=15699 loops=1)
+                           Hash Cond: (d.environment_id = e.id)
+                           Buffers: shared hit=285
+                           ->  Seq Scan on dispatch d  (cost=0.00..724.73 rows=11939 width=62) (actual time=0.015..12.391 rows=15699 loops=1)
+                                 Filter: ((((status)::text = 'ready'::text) AND (not_before <= now()) AND ((lease_until IS NULL) OR (lease_until <= now()))) OR (((status)::text = 'claimed'::text) AND (lease_until <= now())))
+                                 Rows Removed by Filter: 2614
+                                 Buffers: shared hit=284
+                           ->  Hash  (cost=19.45..19.45 rows=4 width=22) (actual time=0.013..0.014 rows=1 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                 Buffers: shared hit=1
+                                 ->  Seq Scan on environments e  (cost=0.00..19.45 rows=4 width=22) (actual time=0.005..0.005 rows=1 loops=1)
+                                       Filter: (((kind)::text = 'sandbox'::text) OR (id = '10000000-0000-4000-8000-000000000001'::uuid))
+                                       Buffers: shared hit=1
+                     ->  Index Scan using pk_action_requests on action_requests a  (cost=0.29..0.77 rows=1 width=38) (actual time=0.009..0.009 rows=1 loops=15699)
+                           Index Cond: (id = d.action_id)
+                           Filter: (environment_id = d.environment_id)
+                           Buffers: shared hit=47098
+ Planning:
+   Buffers: shared hit=180
+ Planning Time: 3.215 ms
+ Execution Time: 264.508 ms
+(31 rows)

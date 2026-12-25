@@ -1,0 +1,59 @@
+  status   | count
+-----------+-------
+ succeeded | 13666
+ executing |    41
+ queued    | 14929
+(3 rows)
+
+ count
+-------
+   105
+(1 row)
+
+                                                                              QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ LockRows  (cost=31.11..31.12 rows=1 width=114) (actual time=1.314..1.318 rows=1 loops=1)
+   Buffers: shared hit=428
+   CTE due
+     ->  Limit  (cost=21.30..21.75 rows=1 width=30) (actual time=1.038..1.040 rows=1 loops=1)
+           Buffers: shared hit=413
+           ->  LockRows  (cost=21.30..2892.94 rows=6405 width=30) (actual time=1.036..1.037 rows=1 loops=1)
+                 Buffers: shared hit=413
+                 ->  Index Scan using ix_dispatch_pending on dispatch  (cost=21.30..2828.89 rows=6405 width=30) (actual time=0.582..0.619 rows=49 loops=1)
+                       Index Cond: (not_before <= now())
+                       Filter: (((status)::text = ANY ('{ready,claimed}'::text[])) AND (NOT (hashed SubPlan 1)) AND ((lease_until IS NULL) OR (lease_until <= now())))
+                       Rows Removed by Filter: 48
+                       Buffers: shared hit=315
+                       SubPlan 1
+                         ->  Seq Scan on environments  (cost=0.00..19.45 rows=626 width=16) (actual time=0.012..0.013 rows=0 loops=1)
+                               Filter: (((kind)::text <> 'sandbox'::text) AND (id <> '10000000-0000-4000-8000-000000000001'::uuid))
+                               Rows Removed by Filter: 1
+                               Buffers: shared hit=1
+   ->  Sort  (cost=9.36..9.36 rows=1 width=114) (actual time=1.304..1.306 rows=1 loops=1)
+         Sort Key: d.not_before, d.id
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=427
+         ->  Nested Loop  (cost=0.72..9.35 rows=1 width=114) (actual time=1.186..1.189 rows=1 loops=1)
+               Buffers: shared hit=421
+               ->  Nested Loop  (cost=0.57..9.16 rows=1 width=124) (actual time=1.168..1.171 rows=1 loops=1)
+                     Buffers: shared hit=419
+                     ->  Nested Loop  (cost=0.29..8.33 rows=1 width=102) (actual time=1.134..1.136 rows=1 loops=1)
+                           Buffers: shared hit=416
+                           ->  CTE Scan on due  (cost=0.00..0.02 rows=1 width=56) (actual time=1.063..1.064 rows=1 loops=1)
+                                 Buffers: shared hit=413
+                           ->  Index Scan using pk_dispatch on dispatch d  (cost=0.29..8.30 rows=1 width=62) (actual time=0.065..0.065 rows=1 loops=1)
+                                 Index Cond: (id = due.id)
+                                 Buffers: shared hit=3
+                     ->  Index Scan using pk_action_requests on action_requests a  (cost=0.29..0.83 rows=1 width=38) (actual time=0.030..0.030 rows=1 loops=1)
+                           Index Cond: (id = d.action_id)
+                           Filter: (environment_id = d.environment_id)
+                           Buffers: shared hit=3
+               ->  Index Scan using pk_environments on environments e  (cost=0.15..0.17 rows=1 width=22) (actual time=0.015..0.015 rows=1 loops=1)
+                     Index Cond: (id = d.environment_id)
+                     Filter: (((kind)::text = 'sandbox'::text) OR (id = '10000000-0000-4000-8000-000000000001'::uuid))
+                     Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=228
+ Planning Time: 4.659 ms
+ Execution Time: 1.652 ms
+(44 rows)

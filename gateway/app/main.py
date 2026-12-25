@@ -23,7 +23,7 @@ from app.core.sandbox import Sandbox
 from app.core.security import CHAOS_ORIGIN, AgentIdentity, Execute, verify_action_read
 from app.core.webhook import configured, credential
 from app.db import make_engine
-from app.engine.batch import Admissions
+from app.engine.batch import Admissions, Overloaded
 from app.management import router
 from app.models import Agent, Environment, ExecutionAttempt
 from app.seed import AGENTS, ENVIRONMENT
@@ -63,7 +63,25 @@ async def lifespan(app: FastAPI):
         await engine.dispose()
 
 
+class AdmissionPressure:
+    """Return a retryable overload before parsing a request that cannot be queued."""
+
+    def __init__(self, app):
+        self.app = app
+        self.busy = error(503, "unavailable", headers={"Retry-After": "1"})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == "/v1/execute" and scope["method"] == "POST":
+            admissions = getattr(scope["app"].state, "admissions", None)
+            if admissions and admissions.saturated:
+                for name, value in scope["headers"]:
+                    if name == b"x-agent-id" and value in admissions.saturated:
+                        return await self.busy(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 app = FastAPI(title="ActionGate", version="1.0.0", lifespan=lifespan)
+app.add_middleware(AdmissionPressure)
 app.include_router(router)
 
 
@@ -190,6 +208,8 @@ async def execute(request: Request, response: Response):
         state.admissions = Admissions(identify, int(os.getenv("AG_BATCH_SIZE", "64")))
     try:
         result = await state.admissions.submit(uid, request, bytes(raw), start)
+    except Overloaded:
+        return error(503, "unavailable", headers={"Retry-After": "1"})
     except (ValueError, RecursionError):
         return error(422, "invalid_request")
     action = result.action

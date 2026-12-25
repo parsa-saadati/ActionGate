@@ -31,3 +31,4 @@ deliverables/
 /burst-*.json
 /burst-*.report.html
 console/public/fonts/Morabba*.woff2
+/sustained-*.json

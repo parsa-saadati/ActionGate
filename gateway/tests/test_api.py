@@ -9,7 +9,8 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import select
 
 from app.core.security import CHAOS_ORIGIN
-from app.main import app
+from app.engine.batch import Admissions
+from app.main import app, identify
 from app.models import ActionRequest
 from app.seed import AGENTS
 
@@ -70,3 +71,18 @@ async def test_ambiguous_or_mismatched_keys_rejected_before_quota(api):
         response = await api.post("/v1/execute", headers=values, content=raw)
         assert response.status_code == 422 and response.json()["code"] == "invalid_request"
     app.state.redis.eval.assert_not_called()
+
+
+async def test_overload_does_not_consume_quota_or_issue_receipt(api, monkeypatch):
+    admissions = Admissions(identify)
+    monkeypatch.setattr(app.state, "admissions", admissions, raising=False)
+    admissions.saturated.add(str(AGENTS[0]).encode())
+    raw, headers = signed()
+    response = await api.post("/v1/execute", headers=headers, content=raw)
+    assert response.status_code == 503 and response.headers["Retry-After"] == "1"
+    assert response.json()["code"] == "unavailable" and "action_id" not in response.json()
+    app.state.redis.eval.assert_not_called()
+    admissions.saturated.clear()
+    app.state.redis.eval.return_value = 12
+    response = await api.post("/v1/execute", headers=headers, content=raw)
+    assert response.status_code == 429

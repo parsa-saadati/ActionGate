@@ -17,6 +17,7 @@ from app.models import (
     Base,
     Dispatch,
     Environment,
+    EventOutbox,
     Policy,
 )
 from app.seed import AGENTS, ENVIRONMENT, POLICIES, seed
@@ -119,3 +120,14 @@ async def test_child_uniqueness_and_failing_transaction(sessions, action):
     async with sessions() as session:
         assert await session.scalar(select(ActionRequest.status)) == "queued"
         assert await session.scalar(select(func.count()).select_from(AuditEvent)) == 2
+
+
+async def test_migration_preserves_unpublished_events(action, engine):
+    async with engine.begin() as conn:
+        event = await conn.scalar(select(AuditEvent.id).where(AuditEvent.action_id == action.id))
+        assert event
+        await conn.run_sync(migrate, command.downgrade, "0002")
+        await conn.run_sync(migrate, command.upgrade, "head")
+        row = (await conn.execute(select(EventOutbox.event_id, EventOutbox.occurred_at))).one()
+        assert row.event_id == event
+        assert row.occurred_at == await conn.scalar(select(AuditEvent.occurred_at))

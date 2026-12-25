@@ -9,7 +9,7 @@ import pytest
 from dotenv import dotenv_values
 from redis.asyncio import Redis
 
-from app.core.limits import consume
+from app.core.limits import consume, consume_batch
 from app.core.security import (
     CHAOS_ORIGIN,
     AgentIdentity,
@@ -111,6 +111,10 @@ async def test_redis_sliding_window():
             assert await consume(redis, env, 4, second, 3) == 0
             assert await consume(redis, env, 4, second, 3) > 0
             assert await consume(redis, other, 4, agent, 3) == 0
+            partial = await consume_batch(redis, other, 4, agent, 3, 7)
+            assert partial[:2] == [0, 0] and all(0 < wait <= 60 for wait in partial[2:])
+            shared = await consume_batch(redis, other, 4, second, 3, 2)
+            assert shared[0] == 0 and 0 < shared[1] <= 60
             key = f"ag:{{{env}}}:rpm"
             assert 0 < await redis.ttl(key) <= 60
             await redis.zadd(key, {"expired": 0})

@@ -13,18 +13,27 @@ def channel(uid):
     return f"ag:{{{uid}}}:events"
 
 
+PAGE = 512
+
+
 async def publish(sessions, redis):
     async with sessions.begin() as db:
         # Keep publishers ordered across worker replicas. A crash before DELETE
         # can repeat a frame, so clients also compare the per-action version.
         if not await db.scalar(select(func.pg_try_advisory_xact_lock(18703022))):
             return
+        pending = (
+            select(EventOutbox.event_id)
+            .order_by(EventOutbox.occurred_at, EventOutbox.event_id)
+            .limit(PAGE)
+            .cte()
+            .prefix_with("MATERIALIZED")
+        )
         batch = (
             await db.scalars(
                 select(AuditEvent)
-                .join(EventOutbox, AuditEvent.id == EventOutbox.event_id)
+                .join(pending, AuditEvent.id == pending.c.event_id)
                 .order_by(AuditEvent.occurred_at, AuditEvent.version)
-                .limit(100)
             )
         ).all()
         if not batch:
@@ -46,6 +55,7 @@ async def publish(sessions, redis):
                 )
             await pipe.execute()
         await db.execute(delete(EventOutbox).where(EventOutbox.event_id.in_([e.id for e in batch])))
+        return len(batch) == PAGE
 
 
 async def stream(request, principal):
