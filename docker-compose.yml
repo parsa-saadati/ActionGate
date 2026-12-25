@@ -16,6 +16,7 @@ x-backend: &backend
 services:
   postgres:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=${AG_DB_BUFFERS_MB:-128}MB"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-actiongate}
       POSTGRES_DB: ${POSTGRES_DB:-actiongate}

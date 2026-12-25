@@ -152,13 +152,21 @@ def exercise(api, chaos, keys):
 
 @contextmanager
 def temporary_stack(
-    *, replicas=2, lanes=1, processes=1, rpm=100, pending=8192, access_log=True
+    *,
+    replicas=2,
+    lanes=1,
+    processes=1,
+    rpm=100,
+    pending=8192,
+    access_log=True,
+    buffers_mb=128,
 ):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
     env = dict(
         os.environ,
         POSTGRES_PORT="0",
+        AG_DB_BUFFERS_MB=str(buffers_mb),
         REDIS_PORT="0",
         CHAOS_PORT="0",
         GATEWAY_PORT="0",

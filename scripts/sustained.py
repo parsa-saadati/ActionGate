@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--connections", type=int, default=4096)
     parser.add_argument("--pending", type=int, default=128)
+    parser.add_argument("--buffers-mb", type=int, default=128)
     parser.add_argument("--drain", type=int, default=120)
     parser.add_argument("--replicas", type=int, default=4)
     parser.add_argument("--lanes", type=int, default=24)
@@ -27,6 +28,7 @@ def main():
         and 3 <= args.seconds <= 180
         and 1 <= args.connections <= 8192
         and 1 <= args.pending <= 8192
+        and 32 <= args.buffers_mb <= 2048
         and 0 <= args.drain <= 900
         and args.rate * args.seconds <= 600000
         and 1 <= args.lanes <= 48
@@ -37,6 +39,7 @@ def main():
     settings = {
         "access_log": args.access_log,
         "pending": args.pending,
+        "buffers_mb": args.buffers_mb,
         "replicas": args.replicas,
         "lanes": args.lanes,
         "processes": args.processes,

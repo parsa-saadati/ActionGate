@@ -7,8 +7,12 @@ Use the `v2` branch or `v2.0.0-alpha.1` tag. The service keeps the `/v1` signing
 Run one command at a time from the repository root with Docker Compose and uv. Each run builds the checked-out code and creates its own database, Redis, simulator, gateway, workers and load generator. The runner uses randomized credentials and ephemeral ports, removes its Compose project on exit and writes the JSON before returning a failed capacity check.
 
 ```sh
+uv run --locked --project gateway python -m scripts.sustained --seconds 180 --rate 1400 --connections 1024 --pending 512 --lanes 48 --processes 3 --replicas 4 --drain 75 --buffers-mb 1024 --out sustained-1400-long.json
+uv run --locked --project gateway python -m scripts.sustained --seconds 180 --rate 1800 --connections 1024 --pending 512 --lanes 48 --processes 3 --replicas 4 --drain 75 --out sustained-1800-long.json
+uv run --locked --project gateway python -m scripts.sustained --seconds 60 --rate 1900 --connections 1024 --pending 512 --lanes 48 --processes 3 --replicas 4 --drain 75 --out sustained-1900.json
 uv run --locked --project gateway python -m scripts.sustained --seconds 60 --rate 1600 --connections 512 --pending 512 --lanes 48 --processes 2 --replicas 4 --drain 75 --out sustained-1600.json
 uv run --locked --project gateway python -m scripts.sustained --seconds 60 --rate 5000 --connections 4096 --pending 128 --lanes 24 --processes 2 --replicas 6 --drain 120 --out sustained-5000.json
+uv run --locked --project gateway python -m scripts.sustained --seconds 60 --rate 5000 --connections 4096 --pending 192 --lanes 48 --processes 3 --replicas 4 --drain 120 --out sustained-5000-tuned.json
 uv run --locked --project gateway python -m scripts.burst --requests 5000 --duplicates 1000 --out burst-duplicates.json
 ```
 
@@ -20,6 +24,8 @@ The fixed-rate generator schedules individual signed HTTP requests independently
 * `reconciled` checks the accepted subset. The current runner checks receipt IDs, amounts, attempt outcomes, dispatch versions, audit statuses, simulator counts and the empty outbox. Counts are checked after traffic. `database` contains approximate cumulative PostgreSQL counters and `resources` contains sampled Docker CPU and memory. One CPU unit represents 100% in Docker stats.
 * The command succeeds only with `within_budget`. Every scheduled request must be accepted and reconciled, with zero late writes, at least 99% completed near the deadline, scheduler p99 at most 100 ms and receipt p95 below 200 ms. Committed backlog must stay below or equal to half a second of arrivals at the deadline. The increase from the midpoint to the last sample may be at most 0.2 seconds of arrivals. Inspect all samples for transient stalls.
 
+The default PostgreSQL page cache is 128 MiB. Use `--buffers-mb` for a disposable run or `AG_DB_BUFFERS_MB` for the local Compose service. The 1,400/s run used 1,024 MiB. Rate and cache size both changed between the two 180-second trials, so they cannot isolate a cache effect. The observer counts actions and statuses every second and adds work as the database grows.
+
 The generator caps runs at 180 seconds and 600,000 requests. A 30-minute test needs a streaming generator, fresh timestamps, more simulator retention capacity and an explicit storage budget.
 
 ## Running alongside v1
@@ -28,8 +34,10 @@ The benchmark is already isolated. For a persistent second stack, use a separate
 
 The two-process test profile uses `AG_API_PROCESSES=2`, `AG_WORKER_CONCURRENCY=48` per replica, `AG_BATCH_SIZE=64`, `AG_PENDING_LIMIT=512` per principal per process, and `AG_ACCESS_LOG=false`. The benchmark seeds both quotas and the simulator key capacity for the scheduled volume. Default local quotas remain low. Seed changes do not raise quotas on existing accounts. Set quotas and retention deliberately for a real deployment.
 
+With three processes and four workers, each admitting process holds its own bounded queue. Reserve some CPU for the database, HTTP destination and event outbox. The 1,900/s run used three API processes and the same worker profile. The 5,000/s overload run used a smaller pending limit to bound admission latency. Increasing this limit alone can move rejected work into a growing queue.
+
 ## Migration and rollback
 
 The init container runs Alembic. Revision 0004 switches audit and outbox triggers to statement-level writes. The row guard still validates each transition. Revision 0005 indexes the immutable timeline cursor, replaces the status index and reserves page space for updates. This can increase space usage and slow filters for rare statuses. Existing pages are not rewritten immediately. Test against a copy of representative data and budget a maintenance window for index creation and table locks.
 
-For an in-place upgrade, take a verified backup and stop writers before migration. To roll back, stop the v2 API and workers, use the v2 image against the correct database to run `alembic downgrade 0003`, check the migration revision, then restart the v1 image. The test suite checks round trips in disposable schemas. Changing Git branches alone does not roll back a database.
+During initial growth, one worker at a time requests planner statistics after the action table reaches 1 MiB and grows to four times the last measured size. This stops once the planner estimates at least 5,000 actions. The worker uses a short lock timeout and skips this optional step on database errors. Keep normal database maintenance enabled.\n\nFor an in-place upgrade, take a verified backup and stop writers before migration. To roll back, stop the v2 API and workers, use the v2 image against the correct database to run `alembic downgrade 0003`, check the migration revision, then restart the v1 image. The test suite checks round trips in disposable schemas. Changing Git branches alone does not roll back a database.
