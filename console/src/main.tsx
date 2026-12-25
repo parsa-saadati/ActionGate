@@ -68,6 +68,21 @@ const icons = [
 ];
 type Page = (typeof pages)[number];
 
+function ActionLabel({ action }: { action: Action }) {
+  const { amount, currency } = action.request.body;
+  if (action.method !== "POST" || amount === undefined || !currency)
+    return (
+      <bdi dir="ltr">
+        {action.method} {action.path}
+      </bdi>
+    );
+  return (
+    <>
+      {t("Refund")} {money(amount, currency)}
+    </>
+  );
+}
+
 function Badge({ status }: { status: Status }) {
   return (
     <span className={"badge " + status}>
@@ -348,7 +363,7 @@ function App() {
             labels[a.status],
             t(labels[a.status]),
             t(a.agent),
-            String(a.amount),
+            String(a.amount ?? ""),
           ]
             .join(" ")
             .toLowerCase()
@@ -491,7 +506,7 @@ function App() {
                   <button className="row" onClick={() => inspect(a)}>
                     <CircleDollarSign />
                     <div>
-                      {t("Refund")} {money(a.amount, a.request.body.currency)}
+                      <ActionLabel action={a} />
                       <small>{t(a.agent)}</small>
                     </div>
                     <span className="remaining">
@@ -525,7 +540,7 @@ function App() {
             {dead.map((a) => (
               <button className="item" key={a.id} onClick={() => inspect(a)}>
                 <Archive />
-                {t("Refund")} {money(a.amount, a.request.body.currency)}
+                <ActionLabel action={a} />
                 <span>
                   {detail(
                     a.blocked ? "Replay in progress" : (a.letter?.reason ?? ""),

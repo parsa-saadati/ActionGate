@@ -56,7 +56,7 @@ type Item = {
   request: {
     method: string;
     target_url: string;
-    body: { amount: number; currency: string };
+    body: { amount?: number; currency?: string };
   };
   history: { status: Status; time: string }[];
   attempts: Attempt[];
@@ -71,7 +71,7 @@ export type Action = Omit<Item, "history"> & {
   path: string;
   time: number;
   original?: string;
-  amount: number;
+  amount?: number;
   latency: number;
   child?: string;
   blocked?: boolean;
