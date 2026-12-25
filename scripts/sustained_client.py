@@ -112,6 +112,7 @@ async def main(rate, duration, connections, drain):
                 return
             await asyncio.sleep(max(0.01, 1 - (clock() - tick)))
 
+    epoch = time.time()
     start = clock()
     observer = asyncio.create_task(observe())
     i = 0
@@ -167,6 +168,7 @@ async def main(rate, duration, connections, drain):
     print(
         json.dumps(
             dict(
+                started_at=epoch,
                 scheduled=total,
                 sent=sent,
                 missed=missed,

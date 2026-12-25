@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from scripts.check_core import CONTROL, ROOT, temporary_stack
+from scripts.profile_stack import profile, summary
 
 
 def main():
@@ -43,21 +44,23 @@ def main():
     }
     with temporary_stack(**settings) as (compose, api, chaos, _):
         print(f"Starting {args.rate}/s for {args.seconds}s", flush=True)
-        raw = compose(
-            "run",
-            "--rm",
-            "--no-deps",
-            "-T",
-            "--volume",
-            f"{ROOT / 'scripts'}:/app/scripts:ro",
-            "gateway",
-            "python",
-            "-m",
-            "scripts.sustained_client",
-            *map(str, (args.rate, args.seconds, args.connections, args.drain)),
-            capture=True,
-        )
+        with profile(compose) as points:
+            raw = compose(
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "--volume",
+                f"{ROOT / 'scripts'}:/app/scripts:ro",
+                "gateway",
+                "python",
+                "-m",
+                "scripts.sustained_client",
+                *map(str, (args.rate, args.seconds, args.connections, args.drain)),
+                capture=True,
+            )
         result = json.loads(raw)
+        result["resources"] = summary(points, result.pop("started_at"), args.seconds)
         upstream = chaos.get(CONTROL).raise_for_status().json()
         result.update(
             measured_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -94,6 +97,20 @@ def main():
         result["all_accepted"]
         and result["window"]["completed"] >= 0.99 * result["scheduled"]
         and result["scheduler_lag_ms"]["p99"] <= 100
+    )
+    tail = [
+        p["backlog"]
+        for p in result["samples"]
+        if args.seconds * 0.5 <= p["seconds"] <= args.seconds + 0.5
+    ]
+    result["tail_backlog_change"] = tail[-1] - tail[0] if tail else None
+    result["within_budget"] = (
+        result["kept_up"]
+        and result["receipt_ms"]["p95"] < 200
+        and not result["written_late"]
+        and len(tail) >= 2
+        and tail[-1] - tail[0] <= args.rate * 0.2
+        and result["window"]["backlog"] <= args.rate * 0.5
     )
     args.out.write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
