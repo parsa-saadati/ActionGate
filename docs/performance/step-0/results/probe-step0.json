@@ -1,0 +1,638 @@
+[
+  {
+    "started_at": 1798284459.664481,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 4.183,
+      "p50": 0.03,
+      "p95": 0.06,
+      "p99": 0.15
+    },
+    "response_ms": {
+      "max": 21.424,
+      "p50": 0.07,
+      "p95": 0.19,
+      "p99": 0.57
+    },
+    "receipt_ms": {
+      "max": 21.424,
+      "p50": 0.07,
+      "p95": 0.19,
+      "p99": 0.57
+    },
+    "scheduled_receipt_ms": {
+      "max": 21.449,
+      "p50": 0.09,
+      "p95": 0.26,
+      "p99": 0.81
+    },
+    "accepted_per_s": 5999.75,
+    "accepted_in_window": 47998,
+    "responses_in_window": 47998,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798284467.683996,
+    "scheduled": 80000,
+    "sent": 80000,
+    "missed": 0,
+    "writes_per_second": [
+      10000,
+      10000,
+      10000,
+      10000,
+      10000,
+      10000,
+      10000,
+      10000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 80000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 3.301,
+      "p50": 0.05,
+      "p95": 0.26,
+      "p99": 0.72
+    },
+    "response_ms": {
+      "max": 5.376,
+      "p50": 0.12,
+      "p95": 0.35,
+      "p99": 0.75
+    },
+    "receipt_ms": {
+      "max": 5.376,
+      "p50": 0.12,
+      "p95": 0.35,
+      "p99": 0.75
+    },
+    "scheduled_receipt_ms": {
+      "max": 7.519,
+      "p50": 0.18,
+      "p95": 0.58,
+      "p99": 1.4
+    },
+    "accepted_per_s": 9999.88,
+    "accepted_in_window": 79999,
+    "responses_in_window": 79999,
+    "rate": 10000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798284475.7047591,
+    "scheduled": 120000,
+    "sent": 120000,
+    "missed": 0,
+    "writes_per_second": [
+      14994,
+      15001,
+      14995,
+      15007,
+      14998,
+      14999,
+      14999,
+      15002
+    ],
+    "written_late": 5,
+    "http": {
+      "202": 120000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 19.377,
+      "p50": 0.64,
+      "p95": 3.72,
+      "p99": 13.8
+    },
+    "response_ms": {
+      "max": 39.28,
+      "p50": 0.43,
+      "p95": 2.52,
+      "p99": 8.62
+    },
+    "receipt_ms": {
+      "max": 39.28,
+      "p50": 0.43,
+      "p95": 2.52,
+      "p99": 8.62
+    },
+    "scheduled_receipt_ms": {
+      "max": 50.804,
+      "p50": 1.09,
+      "p95": 6.2,
+      "p99": 22.3
+    },
+    "accepted_per_s": 14998.5,
+    "accepted_in_window": 119988,
+    "responses_in_window": 119988,
+    "rate": 15000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284483.7321236,
+    "scheduled": 160000,
+    "sent": 130760,
+    "missed": 29240,
+    "writes_per_second": [
+      16238,
+      16379,
+      16559,
+      16182,
+      16150,
+      15852,
+      16481,
+      16455
+    ],
+    "written_late": 464,
+    "http": {
+      "202": 130760
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 45.505,
+      "p50": 29.93,
+      "p95": 34.93,
+      "p99": 40.33
+    },
+    "response_ms": {
+      "max": 73.464,
+      "p50": 16.28,
+      "p95": 24.13,
+      "p99": 26.8
+    },
+    "receipt_ms": {
+      "max": 73.464,
+      "p50": 16.28,
+      "p95": 24.13,
+      "p99": 26.8
+    },
+    "scheduled_receipt_ms": {
+      "max": 101.525,
+      "p50": 45.91,
+      "p95": 57.03,
+      "p99": 62.68
+    },
+    "accepted_per_s": 16237.5,
+    "accepted_in_window": 129900,
+    "responses_in_window": 129900,
+    "rate": 20000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284491.7969165,
+    "scheduled": 80000,
+    "sent": 80000,
+    "missed": 0,
+    "writes_per_second": [
+      10000,
+      10000,
+      10000,
+      10000,
+      10000,
+      9999,
+      10000,
+      10001
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 80000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 7.038,
+      "p50": 0.05,
+      "p95": 0.26,
+      "p99": 1.52
+    },
+    "response_ms": {
+      "max": 11.225,
+      "p50": 0.12,
+      "p95": 0.37,
+      "p99": 1.14
+    },
+    "receipt_ms": {
+      "max": 11.225,
+      "p50": 0.12,
+      "p95": 0.37,
+      "p99": 1.14
+    },
+    "scheduled_receipt_ms": {
+      "max": 14.231,
+      "p50": 0.18,
+      "p95": 0.58,
+      "p99": 2.55
+    },
+    "accepted_per_s": 9999.75,
+    "accepted_in_window": 79998,
+    "responses_in_window": 79998,
+    "rate": 10000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798284499.8164697,
+    "scheduled": 120000,
+    "sent": 120000,
+    "missed": 0,
+    "writes_per_second": [
+      14991,
+      15005,
+      14995,
+      15001,
+      14998,
+      15008,
+      14994,
+      15001
+    ],
+    "written_late": 7,
+    "http": {
+      "202": 120000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 10.041,
+      "p50": 0.56,
+      "p95": 1.4,
+      "p99": 4.64
+    },
+    "response_ms": {
+      "max": 17.626,
+      "p50": 0.38,
+      "p95": 1.36,
+      "p99": 3.0
+    },
+    "receipt_ms": {
+      "max": 17.626,
+      "p50": 0.38,
+      "p95": 1.36,
+      "p99": 3.0
+    },
+    "scheduled_receipt_ms": {
+      "max": 21.352,
+      "p50": 0.95,
+      "p95": 2.48,
+      "p99": 7.65
+    },
+    "accepted_per_s": 14998.25,
+    "accepted_in_window": 119986,
+    "responses_in_window": 119986,
+    "rate": 15000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284507.8420134,
+    "scheduled": 160000,
+    "sent": 129108,
+    "missed": 30892,
+    "writes_per_second": [
+      15542,
+      16382,
+      15744,
+      16330,
+      16048,
+      16382,
+      16380,
+      15788
+    ],
+    "written_late": 512,
+    "http": {
+      "202": 129108
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 52.125,
+      "p50": 30.14,
+      "p95": 36.61,
+      "p99": 42.79
+    },
+    "response_ms": {
+      "max": 84.356,
+      "p50": 16.44,
+      "p95": 24.19,
+      "p99": 27.31
+    },
+    "receipt_ms": {
+      "max": 84.356,
+      "p50": 16.44,
+      "p95": 24.19,
+      "p99": 27.31
+    },
+    "scheduled_receipt_ms": {
+      "max": 110.216,
+      "p50": 46.76,
+      "p95": 57.76,
+      "p99": 63.94
+    },
+    "accepted_per_s": 16060.88,
+    "accepted_in_window": 128487,
+    "responses_in_window": 128487,
+    "rate": 20000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284515.9046354,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 3.431,
+      "p50": 0.03,
+      "p95": 0.07,
+      "p99": 0.17
+    },
+    "response_ms": {
+      "max": 1.736,
+      "p50": 0.07,
+      "p95": 0.19,
+      "p99": 0.3
+    },
+    "receipt_ms": {
+      "max": 1.736,
+      "p50": 0.07,
+      "p95": 0.19,
+      "p99": 0.3
+    },
+    "scheduled_receipt_ms": {
+      "max": 4.264,
+      "p50": 0.09,
+      "p95": 0.26,
+      "p99": 0.44
+    },
+    "accepted_per_s": 6000.0,
+    "accepted_in_window": 48000,
+    "responses_in_window": 48000,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798284523.922449,
+    "scheduled": 120000,
+    "sent": 120000,
+    "missed": 0,
+    "writes_per_second": [
+      14994,
+      15004,
+      14992,
+      15005,
+      15003,
+      14994,
+      14996,
+      15006
+    ],
+    "written_late": 6,
+    "http": {
+      "202": 120000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 17.277,
+      "p50": 0.63,
+      "p95": 3.89,
+      "p99": 12.13
+    },
+    "response_ms": {
+      "max": 34.414,
+      "p50": 0.43,
+      "p95": 2.63,
+      "p99": 8.27
+    },
+    "receipt_ms": {
+      "max": 34.414,
+      "p50": 0.43,
+      "p95": 2.63,
+      "p99": 8.27
+    },
+    "scheduled_receipt_ms": {
+      "max": 45.586,
+      "p50": 1.08,
+      "p95": 6.39,
+      "p99": 20.27
+    },
+    "accepted_per_s": 14998.38,
+    "accepted_in_window": 119987,
+    "responses_in_window": 119987,
+    "rate": 15000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284531.950841,
+    "scheduled": 160000,
+    "sent": 131834,
+    "missed": 28166,
+    "writes_per_second": [
+      16438,
+      16892,
+      16651,
+      16544,
+      16657,
+      16189,
+      15440,
+      16508
+    ],
+    "written_late": 515,
+    "http": {
+      "202": 131834
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 45.998,
+      "p50": 29.47,
+      "p95": 34.4,
+      "p99": 37.87
+    },
+    "response_ms": {
+      "max": 66.934,
+      "p50": 16.14,
+      "p95": 23.93,
+      "p99": 26.37
+    },
+    "receipt_ms": {
+      "max": 66.934,
+      "p50": 16.14,
+      "p95": 23.93,
+      "p99": 26.37
+    },
+    "scheduled_receipt_ms": {
+      "max": 96.718,
+      "p50": 45.57,
+      "p95": 56.16,
+      "p99": 61.23
+    },
+    "accepted_per_s": 16373.5,
+    "accepted_in_window": 130988,
+    "responses_in_window": 130988,
+    "rate": 20000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  },
+  {
+    "started_at": 1798284540.0179093,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 4.073,
+      "p50": 0.03,
+      "p95": 0.07,
+      "p99": 0.16
+    },
+    "response_ms": {
+      "max": 1.398,
+      "p50": 0.07,
+      "p95": 0.17,
+      "p99": 0.29
+    },
+    "receipt_ms": {
+      "max": 1.398,
+      "p50": 0.07,
+      "p95": 0.17,
+      "p99": 0.29
+    },
+    "scheduled_receipt_ms": {
+      "max": 4.917,
+      "p50": 0.09,
+      "p95": 0.25,
+      "p99": 0.42
+    },
+    "accepted_per_s": 6000.0,
+    "accepted_in_window": 48000,
+    "responses_in_window": 48000,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798284548.035316,
+    "scheduled": 80000,
+    "sent": 80000,
+    "missed": 0,
+    "writes_per_second": [
+      10000,
+      10000,
+      10000,
+      10000,
+      10000,
+      9999,
+      10001,
+      9997
+    ],
+    "written_late": 3,
+    "http": {
+      "202": 80000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 6.504,
+      "p50": 0.05,
+      "p95": 0.27,
+      "p99": 0.8
+    },
+    "response_ms": {
+      "max": 4.847,
+      "p50": 0.12,
+      "p95": 0.37,
+      "p99": 0.78
+    },
+    "receipt_ms": {
+      "max": 4.847,
+      "p50": 0.12,
+      "p95": 0.37,
+      "p99": 0.78
+    },
+    "scheduled_receipt_ms": {
+      "max": 9.06,
+      "p50": 0.18,
+      "p95": 0.6,
+      "p99": 1.49
+    },
+    "accepted_per_s": 9999.25,
+    "accepted_in_window": 79994,
+    "responses_in_window": 79994,
+    "rate": 10000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": false
+  }
+]

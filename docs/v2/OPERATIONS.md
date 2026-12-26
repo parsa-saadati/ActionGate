@@ -4,6 +4,8 @@ Use the `v2` branch or `v2.0.0-alpha.1` tag. The service keeps the `/v1` signing
 
 ## Reproduce the load tests
 
+> These commands describe the archived `v2.0.0-alpha.1` runner. Check out that tag to reproduce the original pre-signed runs. The [Step 0 measurement guide](../performance/step-0/README.md) covers streaming signatures, commit-based cutoffs and per-effect verification on the performance branch.
+
 Run one command at a time from the repository root with Docker Compose and uv. Each run builds the checked-out code and creates its own database, Redis, simulator, gateway, workers and load generator. The runner uses randomized credentials and ephemeral ports, removes its Compose project on exit and writes the JSON before returning a failed capacity check.
 
 ```sh
