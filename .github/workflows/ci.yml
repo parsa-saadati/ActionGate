@@ -81,6 +81,10 @@ jobs:
           docker compose up --build --wait --wait-timeout 120
       - name: Check PostgreSQL, Redis and the containerized simulator
         run: python scripts/check_stack.py
+      - name: Verify the benchmark driver, cutoffs and per-key reconciliation
+        env:
+          AG_TEST_PG_PORT: "55432"
+        run: uv run --project gateway --locked python -m pytest -q -c gateway/pyproject.toml scripts/tests
       - name: Check gateway, policy, session and quota tests on PostgreSQL and Redis
         working-directory: gateway
         run: |

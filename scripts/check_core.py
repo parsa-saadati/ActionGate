@@ -160,6 +160,9 @@ def temporary_stack(
     pending=8192,
     access_log=True,
     buffers_mb=128,
+    measurement=False,
+    profiling=True,
+    sim_keys=None,
 ):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
@@ -183,7 +186,9 @@ def temporary_stack(
         AG_BACKOFF_CAP_MS="500",
         AG_HOSTED_RETENTION_SECONDS="0",
         AG_INITIAL_RPM=str(rpm),
-        CHAOS_MAX_KEYS=str(max(10000, rpm)),
+        CHAOS_MAX_KEYS=str(max(10000, sim_keys if sim_keys is not None else rpm)),
+        AG_PROFILE_LIBRARY="pg_stat_statements" if profiling else "",
+        AG_PROFILE_TIMING="on" if profiling else "off",
         AG_WORKER_CONCURRENCY=str(lanes),
         AG_API_PROCESSES=str(processes),
         AG_BATCH_SIZE="64",
@@ -194,9 +199,20 @@ def temporary_stack(
         AG_WEBHOOK_TOKEN="",
     )
 
+    overlay = ["-f", "scripts/measure.compose.yml"] if measurement else []
+
     def compose(*args, capture=False, input_text=None):
         return subprocess.run(
-            ["docker", "compose", "-f", "docker-compose.yml", "-p", name, *args],
+            [
+                "docker",
+                "compose",
+                "-f",
+                "docker-compose.yml",
+                *overlay,
+                "-p",
+                name,
+                *args,
+            ],
             cwd=ROOT,
             env=env,
             check=True,

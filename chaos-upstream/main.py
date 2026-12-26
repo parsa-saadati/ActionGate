@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.types import Receive, Scope, Send
 
@@ -57,6 +57,7 @@ class Environment:
     operations: int = 0
     cursor: int = 0
     cache: OrderedDict[str, tuple[float, Refund]] = field(default_factory=OrderedDict)
+    effects: dict[str, tuple[Refund, int]] | None = None
 
     def next_outcome(self) -> Outcome:
         outcomes = self.plan.outcomes
@@ -109,6 +110,11 @@ class Environment:
         if outcome == "timeout":
             return None
 
+        if self.effects is not None:
+            if not key or (key not in self.effects and len(self.effects) >= MAX_KEYS):
+                raise HTTPException(503, "Benchmark effect capacity reached")
+            previous = self.effects.get(key)
+            self.effects[key] = (payload, 1 if previous is None else previous[1] + 1)
         self.operations += 1
         if self.plan.supports_idempotency and key:
             self.cache[key] = (now + self.plan.retention_seconds, payload)
@@ -179,6 +185,28 @@ def create_app(token: str, demo_id: UUID | None = None) -> FastAPI:
     @app.get("/_control/environments/{environment_id}", dependencies=internal)
     async def stats(environment_id: UUID):
         return lookup(environment_id).snapshot()
+
+    if demo_id and os.getenv("CHAOS_BENCHMARK") == "1":
+        environments[demo_id].effects = {}
+
+        @app.get("/_control/environments/{environment_id}/effects", dependencies=internal)
+        async def effects(environment_id: UUID):
+            ledger = lookup(environment_id).effects
+            if ledger is None:
+                raise HTTPException(404, "Effects unavailable")
+
+            async def rows():
+                # Export actual side effects after drain, independently of the replay cache.
+                chunk = bytearray()
+                for key, (refund, count) in ledger.items():
+                    chunk.extend(f"{key}\t{refund.amount}\t{refund.currency}\t{count}\n".encode())
+                    if len(chunk) >= 65536:
+                        yield bytes(chunk)
+                        chunk.clear()
+                if chunk:
+                    yield bytes(chunk)
+
+            return StreamingResponse(rows(), media_type="text/tab-separated-values")
 
     @app.delete("/_control/environments/{environment_id}", status_code=204, dependencies=internal)
     async def remove(environment_id: UUID) -> Response:

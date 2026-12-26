@@ -1,0 +1,18 @@
+# Used only by the disposable sustained test. No production config changes.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${AG_DB_BUFFERS_MB:-128}MB
+      - -c
+      - track_commit_timestamp=on
+      - -c
+      - shared_preload_libraries=${AG_PROFILE_LIBRARY-}
+      - -c
+      - track_io_timing=${AG_PROFILE_TIMING:-off}
+      - -c
+      - track_wal_io_timing=${AG_PROFILE_TIMING:-off}
+  chaos-upstream:
+    environment:
+      CHAOS_BENCHMARK: "1"

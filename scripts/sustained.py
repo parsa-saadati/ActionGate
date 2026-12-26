@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -22,15 +23,21 @@ def main():
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--access-log", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("sustained-result.json"))
+    parser.add_argument("--observer", choices=("light", "full", "off"), default="light")
+    parser.add_argument(
+        "--paired", action="store_true", help="Repeat with history on the same stack"
+    )
+    parser.add_argument("--no-profile", action="store_true")
     args = parser.parse_args()
+    capacity = args.rate * args.seconds * (2 if args.paired else 1)
     if not (
         1 <= args.rate <= 10000
-        and 3 <= args.seconds <= 180
+        and 3 <= args.seconds <= 1800
         and 1 <= args.connections <= 8192
         and 1 <= args.pending <= 8192
         and 32 <= args.buffers_mb <= 2048
         and 0 <= args.drain <= 900
-        and args.rate * args.seconds <= 600000
+        and capacity <= 1_000_000
         and 1 <= args.lanes <= 48
         and 1 <= args.processes <= 4
         and 1 <= args.replicas <= 8
@@ -43,62 +50,135 @@ def main():
         "replicas": args.replicas,
         "lanes": args.lanes,
         "processes": args.processes,
-        "rpm": args.rate * args.seconds,
+        "rpm": args.rate * 72,
+        "sim_keys": max(10000, capacity),
+        "measurement": True,
+        "profiling": not args.no_profile,
     }
+
     with temporary_stack(**settings) as (compose, api, chaos, _):
-        print(f"Starting {args.rate}/s for {args.seconds}s", flush=True)
-        with profile(compose) as points:
-            raw = compose(
-                "run",
-                "--rm",
-                "--no-deps",
-                "-T",
-                "--volume",
-                f"{ROOT / 'scripts'}:/app/scripts:ro",
-                "gateway",
-                "python",
-                "-m",
-                "scripts.sustained_client",
-                *map(str, (args.rate, args.seconds, args.connections, args.drain)),
-                capture=True,
+        result = window(compose, api, chaos, settings, args, 0)
+        if args.paired and result["all_accepted"]:
+            result["history_run"] = window(
+                compose, api, chaos, settings, args, result["scheduled"]
             )
-        result = json.loads(raw)
-        result["resources"] = summary(points, result.pop("started_at"), args.seconds)
-        upstream = chaos.get(CONTROL).raise_for_status().json()
-        result.update(
-            measured_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            settings=settings,
-            rate=args.rate,
-            seconds=args.seconds,
-            connections=args.connections,
-            drain_limit_s=args.drain,
-            upstream_calls=upstream["calls"],
-            upstream_operations=upstream["operations"],
-            healthy=api.get("/health").status_code == 200,
+    args.out.write_text(
+        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if not result["within_budget"] or (
+        args.paired and not result.get("history_run", {}).get("within_budget")
+    ):
+        raise SystemExit(1)
+
+
+def window(compose, api, chaos, settings, args, previous):
+    print(f"Starting {args.rate}/s for {args.seconds}s, history {previous}", flush=True)
+    with nullcontext([]) if args.no_profile else profile(compose) as points:
+        raw = compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "--volume",
+            f"{ROOT / 'scripts'}:/app/scripts:ro",
+            "--volume",
+            "/tmp",
+            "-e",
+            "CHAOS_TOKEN",
+            "gateway",
+            "python",
+            "-m",
+            "scripts.sustained_client",
+            *map(
+                str,
+                (
+                    args.rate,
+                    args.seconds,
+                    args.connections,
+                    args.drain,
+                    args.observer,
+                    previous,
+                    int(settings["profiling"]),
+                    settings["rpm"],
+                ),
+            ),
+            capture=True,
         )
+    result = json.loads(raw)
+    result["resources"] = summary(points, result.pop("started_at"), args.seconds)
+    for service in result["resources"].values():
+        if result["completed_per_s"]:
+            service["cpu_ms_per_completed"] = round(
+                1000 * service["mean_cores"] / result["completed_per_s"], 4
+            )
+    upstream = chaos.get(CONTROL).raise_for_status().json()
+    result.update(
+        measured_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        settings=settings,
+        rate=args.rate,
+        seconds=args.seconds,
+        connections=args.connections,
+        observer=args.observer,
+        previous=previous,
+        drain_limit_s=args.drain,
+        upstream_calls=upstream["calls"] - previous,
+        upstream_operations=upstream["operations"] - previous,
+        healthy=api.get("/health").status_code == 200,
+    )
+    evaluate(result)
+    print(
+        json.dumps(
+            {
+                k: result[k]
+                for k in (
+                    "previous",
+                    "reconciled",
+                    "within_budget",
+                    "http",
+                    "missed",
+                    "written_late",
+                    "receipt_ms",
+                    "completed_per_s",
+                    "effect_mismatches",
+                    "window",
+                )
+            }
+        ),
+        flush=True,
+    )
+    return result
+
+
+def evaluate(result):
     final = result["final"]
     result["reconciled"] = bool(
         result["healthy"]
         and not result["transport_errors"]
         and not result["receipt_mismatches"]
+        and not result["effect_mismatches"]
         and not result["invalid_attempts"]
         and not result["invalid_dispatches"]
         and not result["invalid_events"]
+        and not result["invalid_timestamps"]
         and not final["unpublished"]
         and final["stored"]
         == final["accepted"]
         == final["completed"]
         == result["upstream_calls"]
         == result["upstream_operations"]
+        == result["effects"]
+        == result["receipts"]
         == result["finished_dispatches"]
         == result["attempts"]
+        and result["timed_commits"] == 2 * final["stored"]
         and result["events"] == 3 * final["stored"]
         and final["responses"] == result["sent"]
     )
     result["all_accepted"] = (
-        result["reconciled"] and final["accepted"] == result["scheduled"]
+        result["reconciled"]
+        and not result["missed"]
+        and final["accepted"] == result["scheduled"]
     )
-    # A growing queue can eventually drain even when the arrival rate is unsustainable.
     result["kept_up"] = (
         result["all_accepted"]
         and result["window"]["completed"] >= 0.99 * result["scheduled"]
@@ -106,38 +186,26 @@ def main():
     )
     tail = [
         p["backlog"]
-        for p in result["samples"]
-        if args.seconds * 0.5 <= p["seconds"] <= args.seconds + 0.5
+        for p in result["timeline"]
+        if p["seconds"] >= result["seconds"] * 0.5
     ]
-    result["tail_backlog_change"] = tail[-1] - tail[0] if tail else None
-    result["peak_unpublished"] = max(p["unpublished"] for p in result["samples"])
-    # One second of expected event production at the offered rate. Draining
-    # a large outbox after the load stops must not mask a stalled relay.
-    result["outbox_within_budget"] = result["peak_unpublished"] <= 3 * args.rate
+    result["tail_backlog_change"] = tail[-1] - tail[0]
+    peak = max((p["unpublished"] for p in result["samples"]), default=None)
+    result["peak_unpublished"] = peak
+    result["outbox_within_budget"] = (
+        len(result["samples"]) == result["seconds"]
+        and peak is not None
+        and peak <= 3 * result["rate"]
+    )
     result["within_budget"] = (
         result["kept_up"]
         and result["outbox_within_budget"]
         and result["receipt_ms"]["p95"] < 200
         and not result["written_late"]
         and len(tail) >= 2
-        and tail[-1] - tail[0] <= args.rate * 0.2
-        and result["window"]["backlog"] <= args.rate * 0.5
+        and tail[-1] - tail[0] <= result["rate"] * 0.2
+        and result["window"]["backlog"] <= result["rate"] * 0.5
     )
-    args.out.write_text(
-        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    print(
-        json.dumps(
-            {
-                k: v
-                for k, v in result.items()
-                if k not in ("samples", "writes_per_second")
-            },
-            indent=2,
-        )
-    )
-    if not result["within_budget"]:
-        raise SystemExit(1)
 
 
 if __name__ == "__main__":
