@@ -43,6 +43,8 @@ After the final event relay change, the three-minute 1,400/s trial met all crite
 
 The load generator, local HTTP simulator, PostgreSQL, Redis and application shared one i7-11700 host. Every sustained request used a unique key. Accepted requests were counted only after commit. The matched runs used two API processes and six workers. The chart compares those runs with the three-process profile. The tests cover short windows on a clean database. The 30-minute target remains unverified.
 
+The [Step 1 isolation tests](docs/performance/step-1/README.md) measured a median of **1,833 committed receipts/s** with workers paused and **1,560 completions/s** while draining with no new traffic. These are separate short experiments on the same host. In the full run with all 60,000 requests sent on time, 45,732 received HTTP 503. Concurrent console reads also exposed a correctness issue. The simulator applied 89 refunds that the gateway later marked `outcome_unknown` across three test windows. See the [per-window evidence](docs/performance/step-1/windows.csv).
+
 The [Step 0 measurement guide](docs/performance/step-0/README.md) separates scheduled traffic, committed receipts and completed refunds. It includes a driver calibration, a comparison of observer costs and a key-by-key audit against the local destination.
 
 [Reproduce these runs and review migration trade-offs](docs/v2/OPERATIONS.md) · [Test history in Persian](docs/v2/RESULTS.fa.md) · [Original v1 measurements](docs/SUSTAINED.md)

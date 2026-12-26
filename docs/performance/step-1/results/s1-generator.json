@@ -1,0 +1,161 @@
+[
+  {
+    "started_at": 1798304475.2640224,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 8.317,
+      "p50": 0.04,
+      "p95": 0.18,
+      "p99": 0.76
+    },
+    "response_ms": {
+      "max": 19.948,
+      "p50": 0.11,
+      "p95": 0.31,
+      "p99": 1.51
+    },
+    "receipt_ms": {
+      "max": 19.948,
+      "p50": 0.11,
+      "p95": 0.31,
+      "p99": 1.51
+    },
+    "scheduled_receipt_ms": {
+      "max": 19.97,
+      "p50": 0.15,
+      "p95": 0.49,
+      "p99": 3.57
+    },
+    "accepted_per_s": 5999.88,
+    "accepted_in_window": 47999,
+    "responses_in_window": 47999,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798304483.2989628,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 7.9,
+      "p50": 0.04,
+      "p95": 0.16,
+      "p99": 0.45
+    },
+    "response_ms": {
+      "max": 7.51,
+      "p50": 0.11,
+      "p95": 0.28,
+      "p99": 0.53
+    },
+    "receipt_ms": {
+      "max": 7.51,
+      "p50": 0.11,
+      "p95": 0.28,
+      "p99": 0.53
+    },
+    "scheduled_receipt_ms": {
+      "max": 9.89,
+      "p50": 0.15,
+      "p95": 0.41,
+      "p99": 0.94
+    },
+    "accepted_per_s": 6000.0,
+    "accepted_in_window": 48000,
+    "responses_in_window": 48000,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  },
+  {
+    "started_at": 1798304491.3307166,
+    "scheduled": 48000,
+    "sent": 48000,
+    "missed": 0,
+    "writes_per_second": [
+      5999,
+      6001,
+      5977,
+      6023,
+      6000,
+      6000,
+      6000,
+      6000
+    ],
+    "written_late": 0,
+    "http": {
+      "202": 48000
+    },
+    "overload_503": 0,
+    "transport_errors": {},
+    "scheduler_lag_ms": {
+      "max": 7.636,
+      "p50": 0.05,
+      "p95": 0.27,
+      "p99": 2.01
+    },
+    "response_ms": {
+      "max": 12.637,
+      "p50": 0.12,
+      "p95": 0.4,
+      "p99": 1.65
+    },
+    "receipt_ms": {
+      "max": 12.637,
+      "p50": 0.12,
+      "p95": 0.4,
+      "p99": 1.65
+    },
+    "scheduled_receipt_ms": {
+      "max": 15.414,
+      "p50": 0.17,
+      "p95": 0.64,
+      "p99": 4.25
+    },
+    "accepted_per_s": 5999.88,
+    "accepted_in_window": 47999,
+    "responses_in_window": 47999,
+    "rate": 6000,
+    "seconds": 8,
+    "connections": 512,
+    "clean": true
+  }
+]
