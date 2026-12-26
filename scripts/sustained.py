@@ -71,7 +71,7 @@ def main():
         raise SystemExit(1)
 
 
-def window(compose, api, chaos, settings, args, previous):
+def window(compose, api, chaos, settings, args, previous, *, stage=None):
     print(f"Starting {args.rate}/s for {args.seconds}s, history {previous}", flush=True)
     with nullcontext([]) if args.no_profile else profile(compose) as points:
         raw = compose(
@@ -80,11 +80,20 @@ def window(compose, api, chaos, settings, args, previous):
             "--no-deps",
             "-T",
             "--volume",
-            f"{ROOT / 'scripts'}:/app/scripts:ro",
-            "--volume",
+            *([f"{ROOT / 'scripts'}:/app/scripts:ro", "--volume"] if not stage else []),
             "/tmp",
             "-e",
             "CHAOS_TOKEN",
+            *(
+                [
+                    "-e",
+                    f"AG_DRIVERS={args.drivers}",
+                    "-e",
+                    f"AG_STREAM_ONLY={int(args.stream_only)}",
+                ]
+                if stage
+                else []
+            ),
             "gateway",
             "python",
             "-m",
@@ -102,10 +111,16 @@ def window(compose, api, chaos, settings, args, previous):
                     settings["rpm"],
                 ),
             ),
+            *([stage, str(args.replicas), str(args.viewers)] if stage else []),
             capture=True,
         )
     result = json.loads(raw)
-    result["resources"] = summary(points, result.pop("started_at"), args.seconds)
+    start = result.pop("started_at")
+    result["resources"] = summary(points, start, args.seconds)
+    if stage:
+        from scripts.stages import enrich
+
+        enrich(result, points, start, compose, args, stage)
     for service in result["resources"].values():
         if result["completed_per_s"]:
             service["cpu_ms_per_completed"] = round(

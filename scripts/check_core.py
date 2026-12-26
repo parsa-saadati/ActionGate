@@ -163,6 +163,9 @@ def temporary_stack(
     measurement=False,
     profiling=True,
     sim_keys=None,
+    stages=False,
+    gate_workers=False,
+    timers=True,
 ):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
@@ -187,6 +190,8 @@ def temporary_stack(
         AG_HOSTED_RETENTION_SECONDS="0",
         AG_INITIAL_RPM=str(rpm),
         CHAOS_MAX_KEYS=str(max(10000, sim_keys if sim_keys is not None else rpm)),
+        AG_GATE_WORKERS=str(int(gate_workers)),
+        AG_TIMERS=str(int(timers)),
         AG_PROFILE_LIBRARY="pg_stat_statements" if profiling else "",
         AG_PROFILE_TIMING="on" if profiling else "off",
         AG_WORKER_CONCURRENCY=str(lanes),
@@ -200,6 +205,9 @@ def temporary_stack(
     )
 
     overlay = ["-f", "scripts/measure.compose.yml"] if measurement else []
+
+    if stages:
+        overlay.extend(["-f", "scripts/stages.compose.yml"])
 
     def compose(*args, capture=False, input_text=None):
         return subprocess.run(

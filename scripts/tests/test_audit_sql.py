@@ -6,6 +6,7 @@ import asyncpg
 import pytest
 
 from scripts.bench_audit import EFFECT_MISMATCHES, RECEIPT_MISMATCHES, commits
+from scripts.stage_client import committed_rates
 
 
 @pytest.mark.skipif(
@@ -63,6 +64,13 @@ async def test_history_swaps_duplicate_effects_and_commit_cutoff():
                        '{"status":"succeeded"}'::jsonb AS summary
                     FROM generate_series(1,3) i CROSS JOIN generate_series(1,3) v
             """)
+            rates = await committed_rates(db, start, 10)
+            assert all(
+                rates[key]["in_window"] == 2
+                for key in ("admitted", "started", "succeeded")
+            )
+            with pytest.raises(RuntimeError, match="before release"):
+                await committed_rates(db, start, 10, 20)
             report = await commits(db, start, 10)
             assert report["timed_commits"] == 4 and report["window"]["completed"] == 2
     finally:

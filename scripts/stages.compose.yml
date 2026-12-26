@@ -1,0 +1,17 @@
+# Mounted only for component isolation. No image or application entrypoint changes.
+services:
+  gateway:
+    volumes:
+      - ./scripts:/app/scripts:ro
+    command: ["uvicorn", "scripts.stage_trace:app", "--host","0.0.0.0","--port","8000","--no-proxy-headers"]
+    environment:
+      AG_TRACE_STAGE: gateway
+      AG_TIMERS: "${AG_TIMERS:-1}"
+  worker:
+    volumes:
+      - ./scripts:/app/scripts:ro
+    command: ["python","-m","scripts.stage_trace"]
+    environment:
+      AG_TRACE_STAGE: worker
+      AG_TIMERS: "${AG_TIMERS:-1}"
+      AG_GATE_WORKERS: "${AG_GATE_WORKERS:-0}"

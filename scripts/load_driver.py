@@ -40,7 +40,15 @@ class Histogram:
 
 
 async def drive(
-    rate, seconds, connections, secret, spool, *, probe_port=None, observe=None
+    rate,
+    seconds,
+    connections,
+    secret,
+    spool,
+    *,
+    probe_port=None,
+    observe=None,
+    partition=None,
 ):
     target = ("127.0.0.1", probe_port) if probe_port else ("gateway", 8000)
     idle = deque()
@@ -97,13 +105,19 @@ async def drive(
 
     epoch = time.time()
     start = clock()
+    slot, stride, shift = 0, 1, 0.0
+    if partition:
+        pipe, slot, stride = partition
+        pipe.send("ready")
+        start = pipe.recv()
+        shift = slot / (rate * stride)
     observer = asyncio.create_task(observe(start)) if observe else None
     i = 0
     while i < total:
-        due = min(total, int((clock() - start) * rate) + 1)
+        due = min(total, int((clock() - start - shift) * rate) + 1)
         while i < due:
-            planned = start + i / rate
-            amount = 1 + i % 100
+            planned = start + i / rate + shift
+            amount = 1 + (i * stride + slot) % 100
             i += 1
             if not idle:
                 missed += 1
@@ -129,7 +143,7 @@ async def drive(
             )
             pending.add(task)
             task.add_done_callback(pending.discard)
-        delay = start + i / rate - clock()
+        delay = start + i / rate + shift - clock()
         await asyncio.sleep(0 if i >= total - rate * 0.002 else max(0, delay))
     if pending:
         await asyncio.gather(*pending)
@@ -139,6 +153,18 @@ async def drive(
         writer.close()
     await asyncio.sleep(max(0, start + seconds - clock()))
     return {
+        **(
+            {
+                "raw_hist": {
+                    "scheduler_lag_ms": lag,
+                    "response_ms": latency,
+                    "receipt_ms": receipt,
+                    "scheduled_receipt_ms": scheduled_receipt,
+                }
+            }
+            if partition
+            else {}
+        ),
         "started_at": epoch,
         "start_clock": start,
         "scheduled": total,
