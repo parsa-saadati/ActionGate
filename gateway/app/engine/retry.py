@@ -1,6 +1,7 @@
 """Retry policy for the one trusted POST /api/refunds operation."""
 
 import asyncio
+import logging
 import os
 import random
 from dataclasses import dataclass
@@ -152,7 +153,8 @@ async def send(client: httpx.AsyncClient | aiohttp.ClientSession, job: Job) -> R
         httpx.PoolTimeout,
     ):
         return UNKNOWN if job.cached_only else Result("dlq", "retryable_failure")
-    except (aiohttp.ClientError, httpx.HTTPError, TimeoutError):
+    except (aiohttp.ClientError, httpx.HTTPError, TimeoutError) as exc:
+        logging.warning("Refund transport uncertain (%s)", type(exc).__name__)
         return UNKNOWN
     code = response.status_code
     try:

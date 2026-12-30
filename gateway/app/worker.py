@@ -725,7 +725,8 @@ async def main():
             aiohttp.ClientSession(
                 base_url=CHAOS_ORIGIN,
                 headers={"X-Chaos-Token": os.environ["CHAOS_TOKEN"]},
-                connector=aiohttp.TCPConnector(limit=concurrency),
+                # Retire idle sockets before the simulator closes them at five seconds.
+                connector=aiohttp.TCPConnector(limit=concurrency, keepalive_timeout=2),
                 cookie_jar=aiohttp.DummyCookieJar(),
                 trust_env=False,
                 timeout=aiohttp.ClientTimeout(total=15),

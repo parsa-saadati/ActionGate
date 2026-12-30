@@ -1,0 +1,21 @@
+# Optional single-host profile. The base file still controls all credentials,
+# agent quotas, sandbox settings, upstream retention and loopback bindings.
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_buffers=1024MB"]
+  gateway:
+    environment:
+      WEB_CONCURRENCY: "2"
+      AG_PENDING_LIMIT: "384"
+      AG_BATCH_SIZE: "64"
+      AG_BATCH_WAIT_MS: "12"
+      UVICORN_ACCESS_LOG: "false"
+  worker:
+    deploy:
+      replicas: 2
+    environment:
+      AG_WORKER_CONCURRENCY: "64"
+      AG_WORKER_PIPELINE: "0"
+  chaos-upstream:
+    environment:
+      UVICORN_ACCESS_LOG: "false"

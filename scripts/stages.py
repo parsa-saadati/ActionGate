@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import re
+from collections import Counter
 from pathlib import Path
 
 from scripts.check_core import temporary_stack
@@ -37,6 +39,10 @@ def aggregate(logs, start, seconds):
 def enrich(result, points, start, compose, args, stage):
     logs = compose(
         "logs", "--no-color", "--no-log-prefix", "gateway", "worker", capture=True
+    )
+    # Compose logs span both windows of a paired test.
+    result["stack_refund_transport_errors"] = dict(
+        Counter(re.findall(r"Refund transport uncertain \(([a-zA-Z0-9_]+)\)", logs))
     )
     result["sql_errors"] = []
     for payload in logs.split("AG_SQLSTATE ")[1:]:

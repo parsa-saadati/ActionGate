@@ -1,6 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import aiohttp
 import httpx
 import pytest
 from sqlalchemy import select, update
@@ -29,6 +30,26 @@ async def queued(sessions):
             decision=Decision("ALLOW"),
         )
         return result.action
+
+
+async def test_dropped_http_reply_never_reissues_post(sessions, queued, caplog):
+    calls = []
+
+    async def disconnect(reader, writer):
+        calls.append(await reader.readuntil(b"\r\n\r\n"))
+        writer.close()
+        await writer.wait_closed()
+
+    async with await asyncio.start_server(disconnect, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with aiohttp.ClientSession(base_url=f"http://127.0.0.1:{port}") as client:
+            assert await run_once(sessions, client)
+            assert not await run_once(sessions, client)
+    assert len(calls) == 1 and calls[0].startswith(b"POST /api/refunds ")
+    assert "Refund transport uncertain" in caplog.text
+    assert str(queued.upstream_key) not in caplog.text
+    async with sessions() as db:
+        assert (await db.get(ActionRequest, queued.id)).status == "outcome_unknown"
 
 
 async def test_workers_share_one_dispatch(sessions, queued):

@@ -23,8 +23,10 @@ The initialization job migrates PostgreSQL and seeds missing agents and rules. I
 | Compose setting | Default | Scope |
 | --- | ---: | --- |
 | `AG_API_PROCESSES` | 1 | Uvicorn processes in the gateway container |
-| `AG_BATCH_SIZE` | 64 | Maximum signed submissions per agent per transaction, from 1 to 128. Processing starts as soon as work is available. |
-| `AG_WORKER_CONCURRENCY` | 1 | Concurrent jobs per worker and the maximum jobs claimed in one transaction, from 1 to 48 |
+| `AG_BATCH_SIZE` | 64 | Maximum signed submissions per agent per transaction, from 1 to 128 |
+| `AG_BATCH_WAIT_MS` | 0 | Optional coalescing delay from the oldest queued request, from 0 to 15 ms. Full and overdue groups skip the wait. |
+| `AG_WORKER_CONCURRENCY` | 1 | Concurrent HTTP jobs per worker and the maximum claimed at once, from 1 to 128 |
+| `AG_WORKER_PIPELINE` | 0 | Set to 1 to allow one group of finished calls to be saved while the worker refills available HTTP slots. Applies above concurrency 1. |
 | `AG_PENDING_LIMIT` | 8192 | Maximum waiting requests per agent per API process, from 1 to 8192, excluding the active batch. Saturation returns 503 and a one-second retry hint before creating a receipt. |
 | `AG_ACCESS_LOG` | true | Uvicorn access logs on the gateway and simulator. Disabling them leaves database audit records enabled. |
 | `CHAOS_MAX_KEYS` | 10000 | Maximum retained keys per simulator environment. Raising it costs memory. |
@@ -36,6 +38,20 @@ Run `docker compose up --wait --scale worker=4` to run four worker containers. A
 The [sustained load test](SUSTAINED.md) uses a smaller waiting limit to return overload responses promptly. A bounded admission queue still allows the durable PostgreSQL dispatch queue to grow. Monitor the age of the oldest ready job and the number of unreported events alongside HTTP latency. Tune the agent and environment budgets to match worker and receiver capacity. On overload, wait at least the indicated interval and apply jitter and a retry budget. Preserve the same operation key.
 
 Migration `0003` indexes pending dispatches and backfills timestamps for unpublished events. On a populated instance, plan for table locks and index construction. Allow running workers to finish before upgrading the gateway and workers together. The previous database schema cannot serve the updated event publisher.
+
+## Optional single-host profile
+
+Use [the throughput override](../compose.throughput.yml) together with the base file. It selects two API processes, two workers, 64 HTTP slots per worker, 12 ms of admission batching, a 384-entry waiting limit and 1 GiB of PostgreSQL buffers. The profile disables HTTP access logs. Database audit records remain enabled.
+
+```sh
+docker compose -f docker-compose.yml -f compose.throughput.yml config --quiet
+docker compose -f docker-compose.yml -f compose.throughput.yml up --build --wait --wait-timeout 180
+docker compose -f docker-compose.yml -f compose.throughput.yml ps -a
+```
+
+This file deliberately leaves the configured quotas and simulator key capacity unchanged. A fresh installation defaults to 100 requests per minute and 10,000 retained simulator keys. Choose operator-approved quotas for your receiver. Use the disposable [capacity tests](v2/beta/README.md) for load testing. They assign independent quotas and keys without touching a live environment. To return to the default settings, stop the profile with the same two files and `down`, then start the base file. Preserve the PostgreSQL volume.
+
+The beta keeps schema revision `0005`. Upgrade API processes and workers together after draining work. A publisher can now pack multiple events for one environment into one internal Redis message. Earlier API processes only decode individual events. The public SSE stream continues to send individual events by default. The console requests `?mode=latest` to refresh from a snapshot on each group. On reconnect, refresh the snapshot even if the previous event ID is known. Stop the beta before restarting the alpha against a compatible database. Use a separate project and a matching backup for v1.
 
 ## Network and session boundary
 
