@@ -13,7 +13,7 @@ import httpx
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import and_, func, or_, select, text, update
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.circuits import breaker_batch
@@ -389,6 +389,20 @@ async def finish(sessions, job: Job, result: Result, latency_ms: float, settings
 
 
 async def finish_many(sessions, completed, settings):
+    # A deadlock/serialization abort rolls back the entire transaction. Only
+    # replay its DB writes, using the original results and the same lease fence.
+    for attempt in range(3):
+        try:
+            return await persist_results(sessions, completed, settings)
+        except DBAPIError as exc:
+            code = getattr(exc.orig, "sqlstate", None)
+            if code not in {"40P01", "40001"} or attempt == 2:
+                raise
+            logging.warning("Retrying aborted result transaction (%s)", code)
+            await asyncio.sleep(0.01 * 2**attempt)
+
+
+async def persist_results(sessions, completed, settings):
     results = {job.dispatch_id: (job, result, latency) for job, result, latency in completed}
     accepted = []
     async with sessions.begin() as db:

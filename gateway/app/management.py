@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, tuple_
 
 from app.core.circuits import HOST, breaker
-from app.core.management import managed
+from app.core.management import managed, read_snapshot
 from app.core.sandbox import Visitor
 from app.core.security import CHAOS_ORIGIN, KEY, Execute
 from app.core.webhook import configured
@@ -186,11 +186,11 @@ async def reject(task_id: UUID, request: Request, body: Review | None = None):
 
 
 @router.get("/actions/stream", response_class=StreamingResponse)
-async def events(request: Request):
+async def events(request: Request, mode: Literal["all", "latest"] = "all"):
     async with managed(request) as (_, p):
         pass
     return StreamingResponse(
-        stream(request, p),
+        stream(request, p, latest=mode == "latest"),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
@@ -216,7 +216,7 @@ async def actions(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: UUID | None = None,
 ):
-    async with managed(request) as (db, p):
+    async with read_snapshot(request) as (db, p):
         query = select(ActionRequest).where(ActionRequest.environment_id == p.uid)
         for column, value in (
             (ActionRequest.status, status),
@@ -238,9 +238,9 @@ async def actions(
             )
         rows = (
             await db.scalars(
-                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc())
-                .limit(limit + 1)
-                .with_for_update(read=True)
+                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()).limit(
+                    limit + 1
+                )
             )
         ).all()
         attempts = defaultdict(list)
@@ -274,7 +274,7 @@ async def replay_letter(
 @router.get("/console")
 async def console_snapshot(request: Request, cursor: UUID | None = None):
     """Batch one console refresh so a burst of events consumes one read quota."""
-    async with managed(request) as (db, p):
+    async with read_snapshot(request) as (db, p):
         query = select(ActionRequest).where(ActionRequest.environment_id == p.uid)
         if cursor:
             last = await db.scalar(query.where(ActionRequest.id == cursor))
@@ -285,9 +285,7 @@ async def console_snapshot(request: Request, cursor: UUID | None = None):
             )
         rows = (
             await db.scalars(
-                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc())
-                .limit(251)
-                .with_for_update(read=True)
+                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()).limit(251)
             )
         ).all()
         ids = [a.id for a in rows[:250]]

@@ -1,6 +1,7 @@
 """Relay committed events to environment-specific Redis channels."""
 
 import json
+from collections import defaultdict
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select, text
@@ -44,21 +45,34 @@ async def publish(sessions, redis):
                 SELECT id,environment_id,occurred_at,action_id,version,summary
                 FROM audit_events WHERE id=p.event_id LIMIT 1
             ) a
-            ORDER BY a.occurred_at,a.version
+            ORDER BY a.occurred_at,a.version,a.id
         """),
                 {"size": PAGE},
             )
         ).all()
         if not batch:
             return False
+        # JSON text escapes newlines. One bounded packet per environment retains
+        # every event and also accepts the previous single-event wire format.
+        packets = defaultdict(list)
+        for uid, frame in batch:
+            packets[uid].append(frame)
         async with redis.pipeline(transaction=False) as pipe:
-            for uid, frame in batch:
-                pipe.publish(channel(uid), frame)
+            for uid, frames in packets.items():
+                pipe.publish(channel(uid), "\n".join(frames))
             await pipe.execute()
         return len(batch) == PAGE
 
 
-async def stream(request, principal):
+def sse_packet(raw, *, latest=False):
+    frames = raw.rsplit(b"\n", 1)[-1:] if latest else raw.split(b"\n")
+    return "".join(
+        f"id: {json.loads(data)['event_id']}\nevent: action.changed\ndata: {data}\n\n"
+        for data in (frame.decode() for frame in frames)
+    )
+
+
+async def stream(request, principal, *, latest=False):
     async with request.app.state.redis.pubsub() as sub:
         await sub.subscribe(channel(principal.uid))
         yield ": connected\n\n"
@@ -67,13 +81,15 @@ async def stream(request, principal):
             try:
                 async with request.app.state.sessions() as db:
                     current = await resolve(db, request)
-                if current.uid != principal.uid:
+                if (current.uid, current.name, current.role) != (
+                    principal.uid,
+                    principal.name,
+                    principal.role,
+                ):
                     break
             except PermissionError:
                 break
             if message:
-                data = message["data"].decode()
-                uid = json.loads(data)["event_id"]
-                yield f"id: {uid}\nevent: action.changed\ndata: {data}\n\n"
+                yield sse_packet(message["data"], latest=latest)
             else:
                 yield ": keepalive\n\n"

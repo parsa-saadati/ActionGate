@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.access import RateLimited
 from app.core.limits import consume
@@ -25,7 +25,7 @@ class Principal:
 async def resolve(db, request, *, lock=False):
     token = request.cookies.get("ag_session", "")
     query = (
-        select(Environment, Session)
+        select(Environment, Session, func.clock_timestamp())
         .join(Session, Environment.id == Session.environment_id)
         .where(Session.credential_ref == credential(token))
     )
@@ -34,13 +34,9 @@ async def resolve(db, request, *, lock=False):
     row = (await db.execute(query)).one_or_none()
     if not row:
         raise PermissionError("unauthorized")
-    env, session = row
+    env, session, now = row
     expires = min(session.expires_at, env.expires_at or session.expires_at)
-    if (
-        env.status != "active"
-        or session.revoked_at
-        or expires <= await db.scalar(select(func.clock_timestamp()))
-    ):
+    if env.status != "active" or session.revoked_at or expires <= now:
         raise PermissionError("session_expired")
     if session.role == "visitor":
         if env.kind != "sandbox" or not request.app.state.sandbox.enabled:
@@ -62,6 +58,16 @@ async def authenticate(db, request, *, visitor=False, lock=False):
     if request.method != "GET":
         await db.scalar(select(func.set_config("actiongate.actor", principal.name, True)))
     return principal
+
+
+@asynccontextmanager
+async def read_snapshot(request):
+    """Read the principal, actions, attempts and history at a single committed snapshot."""
+    if request.method != "GET":
+        raise PermissionError("forbidden")
+    async with request.app.state.sessions.begin() as db:
+        await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        yield db, await authenticate(db, request)
 
 
 @asynccontextmanager

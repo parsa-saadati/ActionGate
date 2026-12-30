@@ -68,6 +68,10 @@ paths:
     get:
       operationId: streamActions
       parameters:
+        - name: mode
+          in: query
+          description: Use latest for snapshot invalidation. It emits only the last change of each published environment batch. Fetch a fresh snapshot on connect and after notifications.
+          schema: {type: string, enum: [all, latest], default: all}
         - {name: Last-Event-ID, in: header, schema: {$ref: '#/components/schemas/Id'}}
       responses:
         '200':

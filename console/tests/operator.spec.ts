@@ -33,7 +33,7 @@ test("operator can inspect a custom review without a refund amount", async ({
       },
     }),
   );
-  await page.route("**/v1/actions/stream", (route) =>
+  await page.route("**/v1/actions/stream?mode=latest", (route) =>
     route.fulfill({ status: 204 }),
   );
   await page.goto("/");

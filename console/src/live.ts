@@ -241,7 +241,7 @@ export function useGateway(playing: boolean) {
   const env = state?.data.environment_id;
   useEffect(() => {
     if (!env || !playing) return;
-    const feed = new EventSource("/v1/actions/stream");
+    const feed = new EventSource("/v1/actions/stream?mode=latest");
     let timer: number | undefined;
     function schedule() {
       if (timer === undefined)
