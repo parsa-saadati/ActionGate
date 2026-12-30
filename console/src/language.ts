@@ -32,6 +32,13 @@ const fa: Record<string, string> = {
   "Run a scenario to see its decisions and attempts here.":
     "با اجرای یک سناریو، تصمیم‌ها و تلاش‌های آن را اینجا می‌بینید.",
   "No matching actions.": "عملیاتی با این مشخصات پیدا نشد.",
+  "Latest actions": "آخرین عملیات",
+  "Older actions": "عملیات قدیمی‌تر",
+  "Loading…": "در حال دریافت…",
+  History: "تاریخچه",
+  "on this page": "نتیجه در این صفحه",
+  "Updating totals…": "در حال دریافت آمار…",
+  "Totals unavailable": "دریافت آمار ممکن نشد",
   "Show more": "نمایش بیشتر",
   "Approval queue": "در انتظار تأیید",
   "All caught up. No pending approvals.": "درخواستی در انتظار تأیید نیست.",

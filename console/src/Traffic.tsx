@@ -1,18 +1,72 @@
 import { t, digits, persian } from "./language";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, CheckCircle2, Hourglass, TriangleAlert } from "lucide-react";
-import { stamp, type Action } from "./live";
+import { api, stamp, type Action } from "./live";
 
 const series = ["Succeeded", "Rejected", "Failed", "Other"];
 const tones = ["#4fd4b4", "#ad9bfc", "#ff827d", "#e9bb62"];
-export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
+type Totals = {
+  environment_id: string;
+  minutes: number;
+  at: string;
+  buckets: number[][];
+  pending: number;
+};
+export function Traffic({
+  rows,
+  now,
+  env,
+  playing,
+}: {
+  rows: Action[];
+  now: number;
+  env?: string;
+  playing: boolean;
+}) {
   const [range, setRange] = useState(1);
   const [hover, setHover] = useState<number | null>(null);
-  const buckets = Array.from({ length: 60 }, () => [0, 0, 0, 0]);
+  const [summary, setSummary] = useState<Totals>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!env) {
+      setSummary(undefined);
+      return;
+    }
+    let stopped = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const totals = await api<Totals>("console/traffic?minutes=" + range);
+        if (totals.environment_id !== env || totals.minutes !== range)
+          throw new Error();
+        if (!stopped) {
+          setSummary(totals);
+          setFailed(false);
+        }
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally {
+        if (!stopped && playing) timer = window.setTimeout(poll, 5000);
+      }
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [env, range, playing]);
+  const live =
+    env && summary?.environment_id === env && summary.minutes === range
+      ? summary
+      : undefined;
+  const waiting = !!env && (!live || failed);
+  if (live) now = Date.parse(live.at);
+  const buckets =
+    live?.buckets ?? Array.from({ length: 60 }, () => [0, 0, 0, 0]);
   let success = 0,
     failures = 0,
     total = 0;
-  for (const a of rows) {
+  for (const a of env ? [] : rows) {
     const i = Math.max(0, Math.floor((now - a.time) / (range * 1000)));
     if (i >= 60) break;
     const c =
@@ -28,6 +82,12 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
     if (c === 0) success++;
     if (c === 2) failures++;
   }
+  if (live)
+    for (const b of live.buckets) {
+      success += b[0];
+      failures += b[2];
+      total += b.reduce((v, n) => v + n, 0);
+    }
   const peak = Math.max(1, ...buckets.map((b) => b.reduce((x, y) => x + y, 0)));
   const tick = Math.ceil(peak / 4);
   const stats = [
@@ -45,9 +105,12 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
     },
     {
       name: "Awaiting approval",
-      value: rows.filter(
-        (a) => a.status === "awaiting_approval" && now - a.time < range * 60000,
-      ).length,
+      value:
+        live?.pending ??
+        rows.filter(
+          (a) =>
+            a.status === "awaiting_approval" && now - a.time < range * 60000,
+        ).length,
       icon: Hourglass,
       color: tones[3],
     },
@@ -74,6 +137,11 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
           ))}
         </div>
       </div>
+      {waiting && (
+        <p role="status">
+          {t(failed ? "Totals unavailable" : "Updating totals…")}
+        </p>
+      )}
       <div className="stats">
         {stats.map((s) => (
           <div key={s.name}>
@@ -81,7 +149,7 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
               <s.icon size={15} color={s.color} />
               {t(s.name)}
             </span>
-            <strong>{digits(s.value)}</strong>
+            <strong>{waiting ? "—" : digits(s.value)}</strong>
           </div>
         ))}
       </div>
@@ -97,7 +165,7 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
             <span>{digits(tick * y)}</span>
           </div>
         ))}
-        {!total && (
+        {!waiting && !total && (
           <div className="emptyPlot">{t("No actions in this window")}</div>
         )}
         {buckets.map((bucket, i) => (
@@ -141,7 +209,9 @@ export function Traffic({ rows, now }: { rows: Action[]; now: number }) {
                 ? range === 1
                   ? "−" + digits(i * 10) + (persian ? "ث" : "s")
                   : stamp(now - i * range * 10000)
-                : t("Now")}
+                : live
+                  ? stamp(now)
+                  : t("Now")}
             </span>
           ))}
         </div>

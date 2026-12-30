@@ -134,7 +134,20 @@ function App() {
   const [selected, select] = useState("");
   const [playing, setPlaying] = useState(true);
   const [menu, setMenu] = useState(false);
-  const { data, rows, connected, refresh, error } = useGateway(playing);
+  const {
+    data,
+    rows,
+    connected,
+    refresh,
+    error,
+    logRows,
+    inspectRows,
+    hasOlder,
+    viewingHistory,
+    nextPage,
+    resetPage,
+    loadingPage,
+  } = useGateway(playing, selected);
   const visitor = data?.role === "visitor";
   const guard = data?.policies.find(
     (p) => p.rule.name === "refund-high-value-guard",
@@ -157,13 +170,14 @@ function App() {
   const [reset, askReset] = useState(false);
   const [scenario, setScenario] = useState<Scenario>("high_refund");
   const [customAmount, setAmount] = useState("150");
-  const active = rows.find((a) => a.id === selected);
+  const active = inspectRows.find((a) => a.id === selected);
   const pending = rows.filter((a) => a.status === "awaiting_approval");
   const dead = rows.filter((a) => a.letter);
 
   const overview = page === "Overview";
 
   function go(p: Page) {
+    resetPage();
     setMenu(false);
     setPage(p);
     select("");
@@ -358,7 +372,7 @@ function App() {
     );
   const matches = overview
     ? rows
-    : rows.filter(
+    : logRows.filter(
         (a) =>
           (!filter || a.status === filter) &&
           [
@@ -406,7 +420,14 @@ function App() {
             <section className="panel feed">
               <div className="sectionTitle">
                 <h2>
-                  <Radio /> {t(overview ? "Recent actions" : "All actions")}
+                  <Radio />{" "}
+                  {t(
+                    overview
+                      ? "Recent actions"
+                      : viewingHistory
+                        ? "History"
+                        : "All actions",
+                  )}
                 </h2>
                 {overview ? (
                   <button className="link" onClick={() => go("Action log")}>
@@ -414,7 +435,8 @@ function App() {
                   </button>
                 ) : (
                   <span>
-                    {digits(matches.length)} {t("results")}
+                    {digits(matches.length)}{" "}
+                    {t(hasOlder || viewingHistory ? "on this page" : "results")}
                   </span>
                 )}
               </div>
@@ -485,6 +507,33 @@ function App() {
                 <button className="more" onClick={() => setSize((s) => s + 25)}>
                   {t("Show more")}
                 </button>
+              )}
+              {!overview && (hasOlder || viewingHistory) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  {viewingHistory && (
+                    <button
+                      className="link"
+                      onClick={() => {
+                        resetPage();
+                        setSize(25);
+                      }}
+                    >
+                      {t("Latest actions")}
+                    </button>
+                  )}
+                  {hasOlder && (
+                    <button
+                      className="link"
+                      disabled={loadingPage}
+                      onClick={() => {
+                        void nextPage();
+                        setSize(25);
+                      }}
+                    >
+                      {t(loadingPage ? "Loading…" : "Older actions")}
+                    </button>
+                  )}
+                </div>
               )}
             </section>
           )}
@@ -826,7 +875,12 @@ function App() {
             </div>
           </section>
         ) : (
-          <Traffic rows={rows} now={now} />
+          <Traffic
+            rows={rows}
+            now={now}
+            env={data.next_cursor ? data.environment_id : undefined}
+            playing={playing}
+          />
         )}
         {renderPanel("Overview")}
       </main>
@@ -955,21 +1009,28 @@ function App() {
                         <time>{digits(clock(s.time))}</time>
                       </div>
                     ))}
-                    {active.original && (
-                      <button
-                        className="link"
-                        onClick={() =>
-                          inspect(rows.find((r) => r.id === active.original)!)
-                        }
-                      >
-                        {t("Original action")} <ArrowRight />
-                      </button>
-                    )}
+                    {active.original &&
+                      inspectRows.some((r) => r.id === active.original) && (
+                        <button
+                          className="link"
+                          onClick={() =>
+                            inspect(
+                              inspectRows.find(
+                                (r) => r.id === active.original,
+                              )!,
+                            )
+                          }
+                        >
+                          {t("Original action")} <ArrowRight />
+                        </button>
+                      )}
                     {active.child && (
                       <button
                         className="link"
                         onClick={() =>
-                          inspect(rows.find((r) => r.id === active.child)!)
+                          inspect(
+                            inspectRows.find((r) => r.id === active.child)!,
+                          )
                         }
                       >
                         {t("Open replay")} <ArrowRight />

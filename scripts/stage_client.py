@@ -32,6 +32,7 @@ class Viewers:
         self.errors = Counter()
         self.recent = 0
         self.snapshots = 0
+        self.totals = 0
 
     async def open(self, db):
         self.session = aiohttp.ClientSession(
@@ -81,6 +82,7 @@ class Viewers:
             feed.close()
 
     async def refresh(self, headers, changed):
+        next_totals = 0.0
         while True:
             try:
                 await asyncio.wait_for(changed.wait(), 15)
@@ -101,6 +103,22 @@ class Viewers:
                     self.recent = max(self.recent, len(payload["items"]))
                     self.snapshots += 1
                     self.snap.add(time.perf_counter() - started)
+                if payload.get("next_cursor") and time.monotonic() >= next_totals:
+                    async with (
+                        asyncio.timeout(8),
+                        self.session.get(
+                            BASE + "/console/traffic?minutes=1", headers=headers
+                        ) as res,
+                    ):
+                        res.raise_for_status()
+                        stats = await res.json()
+                        if (
+                            stats["environment_id"] != str(ENVIRONMENT)
+                            or len(stats["buckets"]) != 60
+                        ):
+                            raise RuntimeError("Wrong console totals")
+                        self.totals += 1
+                        next_totals = time.monotonic() + 5
             except aiohttp.ClientResponseError as exc:
                 self.errors["http_" + str(exc.status)] += 1
             except (aiohttp.ClientError, OSError, TimeoutError) as exc:
@@ -121,6 +139,7 @@ class Viewers:
             "frames_at_stop": self.received,
             "event_age_ms": self.age.report(),
             "snapshots": self.snapshots,
+            "totals_reads": self.totals,
             "snapshot_ms": self.snap.report(),
             "max_items": self.recent,
             "errors": dict(self.errors),

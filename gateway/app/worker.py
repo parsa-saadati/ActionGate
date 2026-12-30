@@ -641,7 +641,7 @@ class Window:
             return False
         # Keep slow HTTP calls in their slots and refill the ones that finished.
         # Only claims and HTTP can overlap the previous group's write.
-        done, _ = await asyncio.wait(self.calls, timeout=0.025)
+        done, _ = await asyncio.wait(self.calls, timeout=0.05)
         if done:
             await self.flush()
             self.calls.difference_update(done)

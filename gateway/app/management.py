@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, or_, select, text, tuple_
 
 from app.core.circuits import HOST, breaker
 from app.core.management import managed, read_snapshot
@@ -271,8 +271,73 @@ async def replay_letter(
         return await replay(db, p.uid, letter_id, idempotency_key, changes)
 
 
+@router.get("/console/traffic")
+async def traffic(request: Request, minutes: int = 1):
+    """Sixty buckets, including actions outside the first console page."""
+    if minutes not in (1, 15, 60, 360):
+        return error(422, "invalid_request")
+    async with read_snapshot(request) as (db, p):
+        at = await db.scalar(select(func.now()))
+        stats = await db.execute(
+            text("""
+            SELECT floor(extract(epoch FROM (now()-created_at)) / CAST(:step AS int))::int AS age,
+                   status, count(*) AS n
+            FROM action_requests
+            WHERE environment_id=:env AND created_at <= now()
+                AND created_at > now() - make_interval(mins => CAST(:step AS integer))
+            GROUP BY 1,2
+        """),
+            {"step": minutes, "env": p.uid},
+        )
+        buckets = [[0, 0, 0, 0] for _ in range(60)]
+        pending = 0
+        category = {"succeeded": 0, "rejected": 1, "dlq": 2, "failed_fast": 2}
+        for age, status, n in stats:
+            buckets[59 - age][category.get(status, 3)] += n
+            if status == "awaiting_approval":
+                pending += n
+        return {
+            "environment_id": str(p.uid),
+            "minutes": minutes,
+            "at": utc(at),
+            "buckets": buckets,
+            "pending": pending,
+        }
+
+
+async def related_actions(db, uid, page, focus, include_open):
+    """Include off-page reviews, unresolved failures and visible replay links."""
+    scoped = select(ActionRequest).where(ActionRequest.environment_id == uid)
+    known = {a.id for a in page}
+    extra = {}
+    if include_open:
+        tasks = select(ApprovalTask.action_id).where(
+            ApprovalTask.environment_id == uid, ApprovalTask.status == "pending"
+        )
+        letters = select(DeadLetterItem.action_id).where(
+            DeadLetterItem.environment_id == uid, DeadLetterItem.resolved_at.is_(None)
+        )
+        for a in await db.scalars(scoped.where(ActionRequest.id.in_(tasks.union_all(letters)))):
+            if a.id not in known:
+                extra[a.id] = a
+    if focus and focus not in known and focus not in extra:
+        record = await db.scalar(scoped.where(ActionRequest.id == focus))
+        if record:
+            extra[record.id] = record
+    visible = [*page, *extra.values()]
+    parents = {a.replay_of for a in visible if a.replay_of}
+    failed = {a.id for a in visible if a.status == "dlq"}
+    if parents or failed:
+        for a in await db.scalars(
+            scoped.where(or_(ActionRequest.id.in_(parents), ActionRequest.replay_of.in_(failed)))
+        ):
+            if a.id not in known:
+                extra[a.id] = a
+    return sorted(extra.values(), key=lambda a: (a.created_at, a.id), reverse=True)
+
+
 @router.get("/console")
-async def console_snapshot(request: Request, cursor: UUID | None = None):
+async def console_snapshot(request: Request, cursor: UUID | None = None, focus: UUID | None = None):
     """Batch one console refresh so a burst of events consumes one read quota."""
     async with read_snapshot(request) as (db, p):
         query = select(ActionRequest).where(ActionRequest.environment_id == p.uid)
@@ -288,7 +353,9 @@ async def console_snapshot(request: Request, cursor: UUID | None = None):
                 query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()).limit(251)
             )
         ).all()
-        ids = [a.id for a in rows[:250]]
+        page = rows[:250]
+        related = await related_actions(db, p.uid, page, focus, not cursor and len(rows) > 250)
+        ids = [a.id for a in (*page, *related)]
 
         def scoped(model):
             return select(model).where(model.environment_id == p.uid, model.action_id.in_(ids))
@@ -312,22 +379,23 @@ async def console_snapshot(request: Request, cursor: UUID | None = None):
                 scoped(DeadLetterItem).where(DeadLetterItem.resolved_at.is_(None))
             )
         }
+
+        def project(a):
+            return snapshot(a, attempts[a.id]) | {
+                "history": history[a.id],
+                "approval": tasks.get(a.id),
+                "letter": letters.get(a.id),
+            }
+
         return {
             "role": p.role,
             "environment_id": str(p.uid),
             "expires_at": utc(p.expires),
             "policies": [policy_view(r) for r in await revisions(db, p.uid)],
             "circuit": await breaker(request.app.state.redis, p.uid, "read"),
-            "next_cursor": str(ids[-1]) if len(rows) > 250 else None,
-            "items": [
-                snapshot(a, attempts[a.id])
-                | {
-                    "history": history[a.id],
-                    "approval": tasks.get(a.id),
-                    "letter": letters.get(a.id),
-                }
-                for a in rows[:250]
-            ],
+            "next_cursor": str(page[-1].id) if len(rows) > 250 else None,
+            "items": [project(a) for a in page],
+            "related": [project(a) for a in related],
         }
 
 

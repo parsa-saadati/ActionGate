@@ -98,6 +98,7 @@ type Snapshot = {
   policies: Policy[];
   circuit: { state: string; open_until?: string; failures: number };
   items: Item[];
+  related?: Item[];
   next_cursor: string | null;
 };
 
@@ -192,38 +193,44 @@ function adapt(s: Snapshot): Action[] {
   });
 }
 
-export function useGateway(playing: boolean) {
+function visible(data: Snapshot) {
+  return adapt({ ...data, items: [...data.items, ...(data.related ?? [])] });
+}
+
+export function useGateway(playing: boolean, selected: string) {
+  const focus = useRef(selected);
+  focus.current = selected;
+  const [older, setOlder] = useState<Snapshot>();
+  const [loadingPage, setLoadingPage] = useState(false);
+  const navigation = useRef(0);
   const [state, setState] = useState<{ data: Snapshot; rows: Action[] }>();
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const serial = useRef(0);
   const reading = useRef(false);
-  const nextRead = useRef(0);
+  const resetPage = useCallback(() => {
+    navigation.current++;
+    setOlder(undefined);
+    setLoadingPage(false);
+  }, []);
   const refresh = useCallback(async (create = false, automatic = false) => {
-    if (automatic && (reading.current || Date.now() < nextRead.current)) return;
+    if (automatic && reading.current) return;
     reading.current = true;
     const id = ++serial.current;
     try {
       let data: Snapshot;
       try {
-        data = await api<Snapshot>("console");
+        const pin = focus.current;
+        data = await api<Snapshot>(
+          pin ? "console?focus=" + encodeURIComponent(pin) : "console",
+        );
       } catch (e) {
         if (!create || !(e instanceof ApiError) || e.status !== 401) throw e;
         await api("sandbox/session", "POST");
         data = await api<Snapshot>("console");
       }
-      while (data.next_cursor && id === serial.current) {
-        const next = await api<Snapshot>("console?cursor=" + data.next_cursor);
-        if (next.environment_id !== data.environment_id)
-          throw new Error("Session changed. Reconnect.");
-        data.items.push(...next.items);
-        data.next_cursor = next.next_cursor;
-      }
       if (id === serial.current) {
-        // Reserve headroom for reviews and new requests on large environments.
-        const pages = Math.ceil(data.items.length / 250);
-        nextRead.current = pages > 1 ? Date.now() + pages * 900 : 0;
-        setState({ data, rows: adapt(data) });
+        setState({ data, rows: visible(data) });
         setError("");
       }
     } catch (e) {
@@ -239,6 +246,28 @@ export function useGateway(playing: boolean) {
     void refresh(true);
   }, [refresh]);
   const env = state?.data.environment_id;
+  useEffect(resetPage, [env, resetPage]);
+  const page = older && older.environment_id === env ? older : state?.data;
+  const nextPage = async () => {
+    if (!page?.next_cursor || loadingPage) return;
+    const id = ++navigation.current;
+    setLoadingPage(true);
+    try {
+      const next = await api<Snapshot>(
+        "console?cursor=" + encodeURIComponent(page.next_cursor),
+      );
+      if (next.environment_id !== env)
+        throw new Error("Session changed. Reconnect.");
+      if (id === navigation.current) setOlder(next);
+    } catch (e) {
+      if (id === navigation.current) {
+        if (e instanceof ApiError && e.status === 401) setState(undefined);
+        setError(e instanceof Error ? e.message : "Connection failed.");
+      }
+    } finally {
+      if (id === navigation.current) setLoadingPage(false);
+    }
+  };
   useEffect(() => {
     if (!env || !playing) return;
     const feed = new EventSource("/v1/actions/stream?mode=latest");
@@ -278,7 +307,20 @@ export function useGateway(playing: boolean) {
     );
     return () => clearTimeout(t);
   }, [state]);
+  const live = state?.rows ?? [];
+  const current = new Map(live.map((row) => [row.id, row]));
+  const log = page && page !== state?.data ? visible(page) : live;
+  for (const row of log) if (!current.has(row.id)) current.set(row.id, row);
   return {
+    logRows: log
+      .slice(0, page?.items.length)
+      .map((row) => current.get(row.id)!),
+    inspectRows: [...current.values()],
+    hasOlder: !!page?.next_cursor,
+    viewingHistory: !!page && page !== state?.data,
+    nextPage,
+    resetPage,
+    loadingPage,
     data: state?.data,
     rows: state?.rows ?? [],
     connected,
