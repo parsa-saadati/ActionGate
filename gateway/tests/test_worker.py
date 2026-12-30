@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 
 from app.core.security import CHAOS_ORIGIN
 from app.engine.idempotency import Decision, admit
-from app.models import ActionRequest, Agent, AuditEvent, Dispatch, ExecutionAttempt
+from app.models import ActionRequest, Agent, AuditEvent, Dispatch, Environment, ExecutionAttempt
 from app.seed import AGENTS, ENVIRONMENT
 from app.worker import DEFAULTS, Result, claim, claim_many, finish, finish_many, run_once
 
@@ -119,3 +119,89 @@ async def test_bulk_completion_fences_stale_results(sessions, queued):
         assert sum(r.status == "failed_fast" for r in rows) == 1
         assert len((await db.scalars(select(ExecutionAttempt))).all()) == 4
         assert len((await db.scalars(select(AuditEvent))).all()) == 12
+
+
+@pytest.mark.parametrize("issue", ["revoked", "expired", "changed", "stale"])
+async def test_first_group_rechecks_permissions(sessions, queued, issue):
+    if issue == "expired":
+        async with sessions.begin() as db:
+            await db.execute(update(Environment).values(status="revoked"))
+    elif issue == "stale":
+        async with sessions.begin() as db:
+            await db.execute(update(Dispatch).values(queued_version=9))
+    else:
+        async with sessions.begin() as db:
+            values = {"is_active": False} if issue == "revoked" else {"allowed_targets": []}
+            await db.execute(update(Agent).where(Agent.id == AGENTS[0]).values(**values))
+    assert await claim_many(sessions, None, DEFAULTS, 48) == []
+    async with sessions() as db:
+        assert await db.scalar(select(Dispatch.status)) == "cancelled"
+        assert not await db.scalar(select(ExecutionAttempt))
+
+
+async def test_first_group_skips_access_edit_in_progress(sessions, queued):
+    async with sessions.begin() as editor:
+        await editor.execute(update(Agent).where(Agent.id == AGENTS[0]).values(is_active=False))
+        assert await asyncio.wait_for(claim_many(sessions, None, DEFAULTS, 48), 2) == []
+    assert await claim_many(sessions, None, DEFAULTS, 48) == []
+
+
+async def test_pipeline_refills_while_a_sibling_is_slow(monkeypatch):
+    from app import worker
+
+    available = list(range(4))
+    completed = []
+    running = set()
+    first = asyncio.Event()
+    release = asyncio.Event()
+    saving = asyncio.Event()
+    flush = asyncio.Event()
+
+    async def claim_jobs(sessions, redis, settings, limit):
+        assert len(running) + limit <= 2
+        jobs = available[:limit]
+        del available[:limit]
+        return jobs
+
+    async def send(client, job):
+        running.add(job)
+        try:
+            if job == 0:
+                first.set()
+                await release.wait()
+            return job, None, 0
+        finally:
+            running.remove(job)
+
+    async def save(sessions, redis, settings, results):
+        saving.set()
+        await flush.wait()
+        completed.extend(r[0] for r in results)
+
+    monkeypatch.setattr(worker, "claim_many", claim_jobs)
+    monkeypatch.setattr(worker, "execute_job", send)
+    monkeypatch.setattr(worker, "save_group", save)
+    window = worker.Window()
+
+    async def advance():
+        return await worker.run_once(None, None, limit=2, window=window)
+
+    try:
+        assert await advance()
+        await asyncio.wait_for(first.wait(), 1)
+        await asyncio.wait_for(saving.wait(), 1)
+        assert len(window.calls) == 1 and not completed
+        next_group = asyncio.create_task(advance())
+        await asyncio.sleep(0)
+        assert available == [3]
+        flush.set()
+        assert await asyncio.wait_for(next_group, 1)
+        assert 1 in completed and 0 not in completed
+        release.set()
+        while await asyncio.wait_for(advance(), 1):
+            pass
+        assert sorted(completed) == [0, 1, 2, 3]
+    finally:
+        flush.set()
+        release.set()
+        await window.close()

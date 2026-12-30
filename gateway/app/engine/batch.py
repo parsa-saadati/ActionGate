@@ -38,6 +38,9 @@ class Admissions:
             raise ValueError("AG_BATCH_SIZE must be 1..128")
         self.identify = identify
         self.size = size
+        self.wait_ms = int(os.getenv("AG_BATCH_WAIT_MS", "0"))
+        if not 0 <= self.wait_ms <= 15:
+            raise ValueError("AG_BATCH_WAIT_MS must be 0..15")
         self.limit = int(os.getenv("AG_PENDING_LIMIT", "8192"))
         if not 1 <= self.limit <= 8192:
             raise ValueError("AG_PENDING_LIMIT must be 1..8192")
@@ -63,6 +66,11 @@ class Admissions:
     async def drain(self, uid, queue):
         try:
             while queue:
+                # Age the oldest entry only. Never sleep again on an overdue batch.
+                if self.wait_ms and len(queue) < self.size:
+                    delay = queue[0].start + self.wait_ms / 1000 - perf_counter()
+                    if delay > 0:
+                        await asyncio.sleep(delay)
                 batch = [queue.popleft() for _ in range(min(len(queue), self.size))]
                 self.saturated.discard(str(uid).encode())
                 state = batch[0].request.app.state

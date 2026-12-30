@@ -86,6 +86,12 @@ def main():
     parser.add_argument("--seconds", type=int, default=12)
     parser.add_argument("--connections", type=int, default=4096)
     parser.add_argument("--replicas", type=int, default=4)
+    parser.add_argument("--processes", type=int, default=4)
+    parser.add_argument("--lanes", type=int, default=48)
+    parser.add_argument("--pending", type=int, default=192)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--wait-ms", type=int, default=0)
+    parser.add_argument("--pipeline", action="store_true")
     parser.add_argument("--viewers", type=int, choices=[0, 1, 10], default=0)
     parser.add_argument("--stream-only", action="store_true")
     parser.add_argument("--no-timers", action="store_true")
@@ -98,7 +104,13 @@ def main():
     args.drain = 120
     if not (
         1 <= args.rate <= 6000
-        and 5 <= args.seconds <= 60
+        and 5 <= args.seconds <= 600
+        and args.rate * args.seconds * (1 + int(args.paired)) <= 1_000_000
+        and 1 <= args.processes <= 8
+        and 1 <= args.lanes <= 128
+        and 1 <= args.pending <= 8192
+        and 1 <= args.batch_size <= 128
+        and 0 <= args.wait_ms <= 15
         and 32 <= args.connections <= 4096
         and 1 <= args.replicas <= 8
         and args.rate % args.drivers == 0
@@ -110,13 +122,16 @@ def main():
     split = args.stage == "split"
     settings = {
         "replicas": args.replicas,
-        "lanes": 48,
-        "processes": 4,
+        "lanes": args.lanes,
+        "processes": args.processes,
         "buffers_mb": 1024,
-        "pending": 192,
+        "pending": args.pending,
+        "batch_size": args.batch_size,
+        "wait_ms": args.wait_ms,
+        "pipeline": args.pipeline,
         "access_log": False,
         "rpm": args.rate * 72,
-        "sim_keys": max(10000, args.rate * args.seconds * 2),
+        "sim_keys": max(10000, args.rate * args.seconds * (1 + int(args.paired))),
         "measurement": True,
         "profiling": True,
         "stages": True,

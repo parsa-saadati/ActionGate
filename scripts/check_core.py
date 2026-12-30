@@ -166,6 +166,9 @@ def temporary_stack(
     stages=False,
     gate_workers=False,
     timers=True,
+    batch_size=64,
+    wait_ms=0,
+    pipeline=False,
 ):
     name = "agcheck_" + uuid4().hex
     keys = [uuid4().hex, uuid4().hex]
@@ -196,7 +199,9 @@ def temporary_stack(
         AG_PROFILE_TIMING="on" if profiling else "off",
         AG_WORKER_CONCURRENCY=str(lanes),
         AG_API_PROCESSES=str(processes),
-        AG_BATCH_SIZE="64",
+        AG_BATCH_SIZE=str(batch_size),
+        AG_BATCH_WAIT_MS=str(wait_ms),
+        AG_WORKER_PIPELINE=str(int(pipeline)),
         AG_PENDING_LIMIT=str(pending),
         AG_ACCESS_LOG=str(access_log).lower(),
         AG_WEBHOOK_URL="",

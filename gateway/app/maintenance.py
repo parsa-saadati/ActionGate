@@ -63,7 +63,9 @@ async def initial_statistics(sessions):
         if size < max(1024 * 1024, 4 * last_size):
             return False
         await db.execute(text("SET LOCAL lock_timeout = '250ms'"))
-        await db.execute(text("ANALYZE action_requests, dispatch, audit_events"))
+        await db.execute(
+            text("ANALYZE action_requests, dispatch, audit_events, execution_attempts")
+        )
         return False
 
 

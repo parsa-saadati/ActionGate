@@ -7,7 +7,8 @@ from redis.asyncio import Redis
 _WINDOW = """
 local now = redis.call('TIME')
 local ms = now[1]*1000 + math.floor(now[2]/1000)
-local count = #ARGV - #KEYS
+local count = tonumber(ARGV[#KEYS+1])
+local prefix = ARGV[#KEYS+2]
 local allowed = count
 local retry = 0
 for i,key in ipairs(KEYS) do
@@ -20,8 +21,13 @@ for i,key in ipairs(KEYS) do
   end
 end
 if allowed > 0 then
+  local members = {}
+  for j=1,allowed do
+    members[2*j-1]=ms
+    members[2*j]=prefix..':'..j
+  end
   for _,key in ipairs(KEYS) do
-    for j=1,allowed do redis.call('ZADD',key,ms,ARGV[#KEYS+j]) end
+    redis.call('ZADD',key,unpack(members))
     redis.call('PEXPIRE',key,60000)
   end
 end
@@ -61,8 +67,7 @@ async def consume_batch(redis, environment_id, max_rpm, agent_id, agent_rpm, cou
         limits.append(agent_rpm)
     if min(limits) < 1:
         raise ValueError("Invalid quota")
-    tokens = [uuid4().hex for _ in range(count)]
-    result = await redis.eval(_WINDOW, len(keys), *keys, *limits, *tokens)
+    result = await redis.eval(_WINDOW, len(keys), *keys, *limits, count, uuid4().hex)
     if isinstance(result, int):
         return [result] * count
     allowed, retry = result

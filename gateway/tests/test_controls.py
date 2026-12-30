@@ -120,6 +120,12 @@ async def test_redis_sliding_window():
             await redis.zadd(key, {"expired": 0})
             assert await consume(redis, env, 5) == 0
             assert await redis.zcard(key) == 5
+            # A compact multi-member ZADD must still charge every key independently.
+            full = await consume_batch(redis, env, 133, second, 129, 128)
+            assert full == [0] * 128
+            assert await redis.zcard(key) == 133
+            assert await redis.zcard(f"{key}:{second}") == 129
+            assert await consume(redis, env, 133) > 0
         finally:
             for uid in (env, other):
                 prefix = f"ag:{{{uid}}}:rpm"

@@ -49,7 +49,9 @@ class Viewers:
             )
             headers = {"Cookie": "ag_session=" + key}
             mode = "all" if os.getenv("AG_STREAM_ONLY") == "1" else "latest"
-            feed = await self.session.get(BASE + "/actions/stream?mode=" + mode, headers=headers)
+            feed = await self.session.get(
+                BASE + "/actions/stream?mode=" + mode, headers=headers
+            )
             feed.raise_for_status()
             if not (await asyncio.wait_for(feed.content.readline(), 10)).startswith(
                 b": connected"

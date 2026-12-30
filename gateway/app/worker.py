@@ -214,8 +214,7 @@ RETURNING c.id
 """)
 
 
-async def start_first(db, first, now, settings):
-    ids = [item.id for item, _, _ in first]
+async def mark_started(db, ids, now, settings):
     hosted = settings.retention(False)
     started = await db.scalars(
         START_FIRST,
@@ -231,6 +230,10 @@ async def start_first(db, first, now, settings):
     )
     if set(started) != set(ids):
         raise SQLAlchemyError("Dispatch changed during claim")
+
+
+async def start_first(db, first, now, settings):
+    await mark_started(db, [item.id for item, _, _ in first], now, settings)
     return [
         Job(
             item.id,
@@ -248,8 +251,121 @@ async def start_first(db, first, now, settings):
     ]
 
 
+async def claim_first(db, redis, settings, limit):
+    """Narrow read for first ALLOW refunds. Fall back as a unit for mixed queues."""
+    due = candidates(limit)
+    # Keep the authorization rows locked through commit. A concurrent scope edit
+    # wins if it already holds the lock. Skip those rows until the next poll.
+    rows = (
+        await db.execute(
+            select(
+                Dispatch.id,
+                Dispatch.environment_id,
+                Dispatch.status,
+                Dispatch.attempt_number,
+                Dispatch.queued_version,
+                ActionRequest.status.label("action_status"),
+                ActionRequest.version,
+                ActionRequest.policy_decision,
+                ActionRequest.request,
+                ActionRequest.first_sent_at,
+                ActionRequest.upstream_key,
+                Environment.kind,
+                Environment.expires_at,
+                Environment.status.label("env_status"),
+                Agent.is_active,
+                Agent.allowed_targets,
+            )
+            .select_from(Dispatch)
+            .join(due, due.c.id == Dispatch.id)
+            .join(
+                ActionRequest,
+                and_(
+                    ActionRequest.id == Dispatch.action_id,
+                    ActionRequest.environment_id == Dispatch.environment_id,
+                ),
+            )
+            .join(Environment, Environment.id == Dispatch.environment_id)
+            .join(
+                Agent,
+                and_(
+                    Agent.id == ActionRequest.agent_id,
+                    Agent.environment_id == Dispatch.environment_id,
+                ),
+            )
+            .order_by(Dispatch.not_before, Dispatch.id)
+            .with_for_update(of=ActionRequest, skip_locked=True)
+            .suffix_with("FOR SHARE OF environments, agents SKIP LOCKED")
+        )
+    ).all()
+    if not rows:
+        return []
+    if not all(
+        r.status == "ready"
+        and r.attempt_number == 1
+        and r.first_sent_at is None
+        and r.action_status == "queued"
+        and r.version == r.queued_version
+        and r.policy_decision == "ALLOW"
+        and r.request.get("method") == "POST"
+        and r.request.get("target_url") == TARGET
+        and not r.request.get("headers")
+        and r.is_active
+        and CHAOS_ORIGIN in r.allowed_targets
+        and r.env_status == "active"
+        and r.expires_at is None
+        and r.kind == "self_hosted"
+        and r.environment_id == ENVIRONMENT
+        for r in rows
+    ):
+        return None
+    waits = (
+        await breaker_batch(
+            redis, [(r.environment_id, urlsplit(TARGET).hostname, "acquire", r.id) for r in rows]
+        )
+        if redis is not None
+        else [0] * len(rows)
+    )
+    now = await db.scalar(select(func.clock_timestamp()))
+    first = []
+    deferred = {}
+    for r, wait in zip(rows, waits, strict=True):
+        if wait:
+            deferred.setdefault(min(1000, wait), []).append(r.id)
+        else:
+            first.append(r)
+    for delay, ids in deferred.items():
+        await db.execute(
+            update(Dispatch)
+            .where(Dispatch.id.in_(ids))
+            .values(lease_until=now + timedelta(milliseconds=delay))
+        )
+    if not first:
+        return []
+    await mark_started(db, [r.id for r in first], now, settings)
+    return [
+        Job(
+            r.id,
+            r.version + 1,
+            r.upstream_key,
+            r.request["body"],
+            r.environment_id,
+            1,
+            None,
+            False,
+            None,
+            TARGET,
+        )
+        for r in first
+    ]
+
+
 async def claim_many(sessions, redis, settings, limit):
     async with sessions.begin() as db:
+        if limit > 1:
+            jobs = await claim_first(db, redis, settings, limit)
+            if jobs is not None:
+                return jobs
         due = candidates(limit)
         rows = (
             await db.execute(
@@ -484,55 +600,107 @@ async def execute_job(client, job):
     return job, result, (monotonic() - start) * 1000
 
 
-async def run_once(sessions, client, redis=None, settings=DEFAULTS, limit=1) -> bool:
+async def save_group(sessions, redis, settings, results):
+    saved = await finish_many(sessions, results, settings)
+    if redis is not None:
+        await breaker_batch(
+            redis,
+            [
+                (
+                    job.environment_id,
+                    urlsplit(job.target).hostname,
+                    "failure" if result.code is None or result.code >= 500 else "success",
+                    job.dispatch_id,
+                )
+                for job, result in saved
+            ],
+        )
+
+
+class Window:
+    """At most one completed group being persisted and limit outstanding calls."""
+
+    def __init__(self):
+        self.calls = set()
+        self.saving = None
+
+    async def flush(self):
+        if self.saving is not None:
+            task, self.saving = self.saving, None
+            await task
+
+    async def step(self, sessions, client, redis, settings, limit):
+        if self.saving and self.saving.done():
+            await self.flush()
+        free = limit - len(self.calls)
+        if free:
+            jobs = await claim_many(sessions, redis, settings, free)
+            self.calls.update(asyncio.create_task(execute_job(client, job)) for job in jobs)
+        if not self.calls:
+            await self.flush()
+            return False
+        # Keep slow HTTP calls in their slots and refill the ones that finished.
+        # Only claims and HTTP can overlap the previous group's write.
+        done, _ = await asyncio.wait(self.calls, timeout=0.025)
+        if done:
+            await self.flush()
+            self.calls.difference_update(done)
+            self.saving = asyncio.create_task(
+                save_group(sessions, redis, settings, [task.result() for task in done])
+            )
+        return True
+
+    async def close(self):
+        for task in self.calls:
+            task.cancel()
+        await asyncio.gather(*self.calls, return_exceptions=True)
+        await self.flush()
+
+
+async def run_once(sessions, client, redis=None, settings=DEFAULTS, limit=1, *, window=None):
+    if window is not None:
+        return await window.step(sessions, client, redis, settings, limit)
+    # One-shot callers must observe all the commits before returning.
     jobs = await claim_many(sessions, redis, settings, limit)
     if not jobs:
         return False
-    # Claims are committed before I/O. Flush completed results even when a sibling stalls.
-    jobs_in_flight = [asyncio.create_task(execute_job(client, j)) for j in jobs]
-    pending = set(jobs_in_flight)
+    current = Window()
+    current.calls = {asyncio.create_task(execute_job(client, job)) for job in jobs}
     try:
-        while pending:
-            done, pending = await asyncio.wait(pending, timeout=0.05)
-            if not done:
-                continue
-            saved = await finish_many(sessions, [task.result() for task in done], settings)
-            if redis is not None:
-                await breaker_batch(
-                    redis,
-                    [
-                        (
-                            job.environment_id,
-                            urlsplit(job.target).hostname,
-                            "failure" if result.code is None or result.code >= 500 else "success",
-                            job.dispatch_id,
-                        )
-                        for job, result in saved
-                    ],
-                )
+        while current.calls:
+            await current.step(sessions, client, redis, settings, len(current.calls))
+        return True
     finally:
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*jobs_in_flight, return_exceptions=True)
-    return True
+        await current.close()
 
 
 async def consume(sessions, client, redis, settings, limit):
-    while True:
-        try:
-            if not await run_once(sessions, client, redis, settings, limit):
-                await asyncio.sleep(0.1)
-        except (SQLAlchemyError, RedisError, OSError, TimeoutError) as exc:
-            logging.warning("Worker dependency unavailable (%s)", type(exc).__name__)
-            await asyncio.sleep(1)
+    window = Window() if limit > 1 and os.getenv("AG_WORKER_PIPELINE", "0") == "1" else None
+    idle = 0.005
+    try:
+        while True:
+            try:
+                if await run_once(sessions, client, redis, settings, limit, window=window):
+                    idle = 0.005
+                else:
+                    await asyncio.sleep(idle)
+                    idle = min(0.1, idle * 2)
+            except (SQLAlchemyError, RedisError, OSError, TimeoutError) as exc:
+                logging.warning("Worker dependency unavailable (%s)", type(exc).__name__)
+                await asyncio.sleep(1)
+    finally:
+        if window:
+            await window.close()
 
 
 async def main():
     if configured():
         credential("AG_WEBHOOK_TOKEN")
     concurrency = int(os.getenv("AG_WORKER_CONCURRENCY", "1"))
-    if not 1 <= concurrency <= 48:
-        raise ValueError("AG_WORKER_CONCURRENCY must be between 1 and 48")
+    if not 1 <= concurrency <= 128:
+        raise ValueError("AG_WORKER_CONCURRENCY must be between 1 and 128")
+    if os.getenv("AG_WORKER_PIPELINE", "0") not in {"0", "1"}:
+        raise ValueError("AG_WORKER_PIPELINE must be 0 or 1")
     engine = make_engine()
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     settings = Settings.load()
