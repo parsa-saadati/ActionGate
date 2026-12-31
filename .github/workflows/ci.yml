@@ -68,6 +68,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install uv==0.13.7
+      - name: Recompute the stream qualification, minutes and chart
+        run: |
+          uv run --project gateway --locked python -m scripts.stream_check docs/stream/results/stream-wide.json docs/stream/results/stream-soak.json docs/stream/results/stream-split.json docs/stream/results/stream-final.json docs/stream/results/stream-pulse.json docs/stream/results/stream-qualified.json docs/stream/results/stream-io.json docs/stream/results/stream-sustained.json --require-sustained --minutes "$RUNNER_TEMP/minutes.csv"
+          diff -u docs/stream/minutes.csv "$RUNNER_TEMP/minutes.csv"
+          uv run --project gateway --locked python -m scripts.stream_chart docs/stream/results/stream-soak.json docs/stream/results/stream-sustained.json --out "$RUNNER_TEMP/comparison.svg"
+          diff -u docs/stream/comparison.svg "$RUNNER_TEMP/comparison.svg"
       - name: Build relay and receiver, verify approvals, failure and restart
         run: uv run --project gateway --locked python -m scripts.stream_run --smoke
       - name: Verify the private driver and independent effect audit at low load

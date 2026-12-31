@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="610" viewBox="0 0 1080 610" role="img" aria-labelledby="title desc">
+<title id="title">Thirty minutes at 5,000 signed requests per second</title>
+<desc id="desc">At cutoff the gap between writes and committed successes was 73,990 in the coupled run and 372 with split delivery. The lower panel shows the peak admitted backlog sampled each second.</desc>
+<rect width="1080" height="610" rx="14" fill="#101c2b"/>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="15" fill="#e9f0fa">
+<text x="30" y="40" font-size="24" font-weight="bold">5,000 signed requests/s  ·  30 minutes</text>
+<circle cx="596" cy="33" r="6" fill="#ffaf75"/>
+<text x="611" y="39" font-size="18">Coupled</text>
+<circle cx="822" cy="33" r="6" fill="#59deca"/>
+<text x="837" y="39" font-size="18">Split delivery</text>
+<text x="30" y="84" font-size="19" font-weight="bold">Cumulative writes minus committed successes</text>
+<text x="30" y="107" fill="#c1ccdc">Includes rejected requests, uncommitted writes and unfinished actions.</text>
+<path d="M90 247H1020" stroke="#415065"/><text x="79" y="252" text-anchor="end" fill="#c1ccdc">0</text>
+<path d="M90 188H1020" stroke="#415065"/><text x="79" y="193" text-anchor="end" fill="#c1ccdc">40,000</text>
+<path d="M90 129H1020" stroke="#415065"/><text x="79" y="134" text-anchor="end" fill="#c1ccdc">80,000</text>
+<text x="105" y="270" text-anchor="middle" fill="#c1ccdc">1</text>
+<text x="229" y="270" text-anchor="middle" fill="#c1ccdc">5</text>
+<text x="384" y="270" text-anchor="middle" fill="#c1ccdc">10</text>
+<text x="539" y="270" text-anchor="middle" fill="#c1ccdc">15</text>
+<text x="694" y="270" text-anchor="middle" fill="#c1ccdc">20</text>
+<text x="849" y="270" text-anchor="middle" fill="#c1ccdc">25</text>
+<text x="1004" y="270" text-anchor="middle" fill="#c1ccdc">30</text>
+<polyline points="105,246.32 136,242.95 167,241.42 198,241.15 229,242.36 260,245.46 291,245.7 322,231.17 353,214.12 384,213.56 415,180.43 446,181.68 477,180.55 508,181.7 539,181.66 570,181.62 601,181.66 632,181.7 663,173.9 694,155.02 725,155.0 756,154.79 787,154.94 818,154.92 849,148.86 880,149.19 911,147.3 942,137.67 973,137.71 1004,137.86" fill="none" stroke="#ffaf75" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="105" cy="246.32" r="3.5" fill="#ffaf75"><title>Minute 1 · 458</title></circle>
+<circle cx="136" cy="242.95" r="3.5" fill="#ffaf75"><title>Minute 2 · 2,747</title></circle>
+<circle cx="167" cy="241.42" r="3.5" fill="#ffaf75"><title>Minute 3 · 3,784</title></circle>
+<circle cx="198" cy="241.15" r="3.5" fill="#ffaf75"><title>Minute 4 · 3,968</title></circle>
+<circle cx="229" cy="242.36" r="3.5" fill="#ffaf75"><title>Minute 5 · 3,143</title></circle>
+<circle cx="260" cy="245.46" r="3.5" fill="#ffaf75"><title>Minute 6 · 1,045</title></circle>
+<circle cx="291" cy="245.7" r="3.5" fill="#ffaf75"><title>Minute 7 · 880</title></circle>
+<circle cx="322" cy="231.17" r="3.5" fill="#ffaf75"><title>Minute 8 · 10,729</title></circle>
+<circle cx="353" cy="214.12" r="3.5" fill="#ffaf75"><title>Minute 9 · 22,291</title></circle>
+<circle cx="384" cy="213.56" r="3.5" fill="#ffaf75"><title>Minute 10 · 22,669</title></circle>
+<circle cx="415" cy="180.43" r="3.5" fill="#ffaf75"><title>Minute 11 · 45,133</title></circle>
+<circle cx="446" cy="181.68" r="3.5" fill="#ffaf75"><title>Minute 12 · 44,282</title></circle>
+<circle cx="477" cy="180.55" r="3.5" fill="#ffaf75"><title>Minute 13 · 45,049</title></circle>
+<circle cx="508" cy="181.7" r="3.5" fill="#ffaf75"><title>Minute 14 · 44,268</title></circle>
+<circle cx="539" cy="181.66" r="3.5" fill="#ffaf75"><title>Minute 15 · 44,296</title></circle>
+<circle cx="570" cy="181.62" r="3.5" fill="#ffaf75"><title>Minute 16 · 44,327</title></circle>
+<circle cx="601" cy="181.66" r="3.5" fill="#ffaf75"><title>Minute 17 · 44,296</title></circle>
+<circle cx="632" cy="181.7" r="3.5" fill="#ffaf75"><title>Minute 18 · 44,274</title></circle>
+<circle cx="663" cy="173.9" r="3.5" fill="#ffaf75"><title>Minute 19 · 49,557</title></circle>
+<circle cx="694" cy="155.02" r="3.5" fill="#ffaf75"><title>Minute 20 · 62,360</title></circle>
+<circle cx="725" cy="155.0" r="3.5" fill="#ffaf75"><title>Minute 21 · 62,371</title></circle>
+<circle cx="756" cy="154.79" r="3.5" fill="#ffaf75"><title>Minute 22 · 62,517</title></circle>
+<circle cx="787" cy="154.94" r="3.5" fill="#ffaf75"><title>Minute 23 · 62,411</title></circle>
+<circle cx="818" cy="154.92" r="3.5" fill="#ffaf75"><title>Minute 24 · 62,425</title></circle>
+<circle cx="849" cy="148.86" r="3.5" fill="#ffaf75"><title>Minute 25 · 66,535</title></circle>
+<circle cx="880" cy="149.19" r="3.5" fill="#ffaf75"><title>Minute 26 · 66,314</title></circle>
+<circle cx="911" cy="147.3" r="3.5" fill="#ffaf75"><title>Minute 27 · 67,592</title></circle>
+<circle cx="942" cy="137.67" r="3.5" fill="#ffaf75"><title>Minute 28 · 74,119</title></circle>
+<circle cx="973" cy="137.71" r="3.5" fill="#ffaf75"><title>Minute 29 · 74,094</title></circle>
+<circle cx="1004" cy="137.86" r="3.5" fill="#ffaf75"><title>Minute 30 · 73,990</title></circle>
+<polyline points="105,246.01 136,245.82 167,246.39 198,246.49 229,246.3 260,246.49 291,246.56 322,246.49 353,246.53 384,246.49 415,246.49 446,246.56 477,246.41 508,246.53 539,246.41 570,246.49 601,246.41 632,246.53 663,246.45 694,246.41 725,246.49 756,246.56 787,246.41 818,246.56 849,246.49 880,246.6 911,246.45 942,246.45 973,246.45 1004,246.45" fill="none" stroke="#59deca" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="105" cy="246.01" r="3.5" fill="#59deca"><title>Minute 1 · 672</title></circle>
+<circle cx="136" cy="245.82" r="3.5" fill="#59deca"><title>Minute 2 · 800</title></circle>
+<circle cx="167" cy="246.39" r="3.5" fill="#59deca"><title>Minute 3 · 416</title></circle>
+<circle cx="198" cy="246.49" r="3.5" fill="#59deca"><title>Minute 4 · 344</title></circle>
+<circle cx="229" cy="246.3" r="3.5" fill="#59deca"><title>Minute 5 · 472</title></circle>
+<circle cx="260" cy="246.49" r="3.5" fill="#59deca"><title>Minute 6 · 344</title></circle>
+<circle cx="291" cy="246.56" r="3.5" fill="#59deca"><title>Minute 7 · 300</title></circle>
+<circle cx="322" cy="246.49" r="3.5" fill="#59deca"><title>Minute 8 · 344</title></circle>
+<circle cx="353" cy="246.53" r="3.5" fill="#59deca"><title>Minute 9 · 316</title></circle>
+<circle cx="384" cy="246.49" r="3.5" fill="#59deca"><title>Minute 10 · 344</title></circle>
+<circle cx="415" cy="246.49" r="3.5" fill="#59deca"><title>Minute 11 · 344</title></circle>
+<circle cx="446" cy="246.56" r="3.5" fill="#59deca"><title>Minute 12 · 300</title></circle>
+<circle cx="477" cy="246.41" r="3.5" fill="#59deca"><title>Minute 13 · 400</title></circle>
+<circle cx="508" cy="246.53" r="3.5" fill="#59deca"><title>Minute 14 · 316</title></circle>
+<circle cx="539" cy="246.41" r="3.5" fill="#59deca"><title>Minute 15 · 400</title></circle>
+<circle cx="570" cy="246.49" r="3.5" fill="#59deca"><title>Minute 16 · 344</title></circle>
+<circle cx="601" cy="246.41" r="3.5" fill="#59deca"><title>Minute 17 · 400</title></circle>
+<circle cx="632" cy="246.53" r="3.5" fill="#59deca"><title>Minute 18 · 316</title></circle>
+<circle cx="663" cy="246.45" r="3.5" fill="#59deca"><title>Minute 19 · 372</title></circle>
+<circle cx="694" cy="246.41" r="3.5" fill="#59deca"><title>Minute 20 · 400</title></circle>
+<circle cx="725" cy="246.49" r="3.5" fill="#59deca"><title>Minute 21 · 344</title></circle>
+<circle cx="756" cy="246.56" r="3.5" fill="#59deca"><title>Minute 22 · 300</title></circle>
+<circle cx="787" cy="246.41" r="3.5" fill="#59deca"><title>Minute 23 · 400</title></circle>
+<circle cx="818" cy="246.56" r="3.5" fill="#59deca"><title>Minute 24 · 300</title></circle>
+<circle cx="849" cy="246.49" r="3.5" fill="#59deca"><title>Minute 25 · 344</title></circle>
+<circle cx="880" cy="246.6" r="3.5" fill="#59deca"><title>Minute 26 · 272</title></circle>
+<circle cx="911" cy="246.45" r="3.5" fill="#59deca"><title>Minute 27 · 372</title></circle>
+<circle cx="942" cy="246.45" r="3.5" fill="#59deca"><title>Minute 28 · 372</title></circle>
+<circle cx="973" cy="246.45" r="3.5" fill="#59deca"><title>Minute 29 · 372</title></circle>
+<circle cx="1004" cy="246.45" r="3.5" fill="#59deca"><title>Minute 30 · 372</title></circle>
+<text x="30" y="342" font-size="19" font-weight="bold">Peak committed backlog per minute</text>
+<text x="30" y="365" fill="#c1ccdc">Largest number of admitted actions without a committed success at a one-second boundary.</text>
+<path d="M90 505H1020" stroke="#415065"/><text x="79" y="510" text-anchor="end" fill="#c1ccdc">0</text>
+<path d="M90 446H1020" stroke="#415065"/><text x="79" y="451" text-anchor="end" fill="#c1ccdc">3,000</text>
+<path d="M90 387H1020" stroke="#415065"/><text x="79" y="392" text-anchor="end" fill="#c1ccdc">6,000</text>
+<text x="105" y="528" text-anchor="middle" fill="#c1ccdc">1</text>
+<text x="229" y="528" text-anchor="middle" fill="#c1ccdc">5</text>
+<text x="384" y="528" text-anchor="middle" fill="#c1ccdc">10</text>
+<text x="539" y="528" text-anchor="middle" fill="#c1ccdc">15</text>
+<text x="694" y="528" text-anchor="middle" fill="#c1ccdc">20</text>
+<text x="849" y="528" text-anchor="middle" fill="#c1ccdc">25</text>
+<text x="1004" y="528" text-anchor="middle" fill="#c1ccdc">30</text>
+<polyline points="105,471.84 136,428.85 167,439.61 198,419.41 229,431.01 260,428.48 291,463.88 322,451.21 353,417.64 384,444.78 415,414.38 446,448.1 477,455.4 508,457.74 539,458.61 570,394.24 601,428.95 632,439.88 663,448.93 694,438.76 725,391.72 756,451.21 787,447.42 818,469.31 849,391.72 880,456.09 911,404.31 942,389.2 973,447.46 1004,394.24" fill="none" stroke="#ffaf75" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="105" cy="471.84" r="3.5" fill="#ffaf75"><title>Minute 1 · 1,686</title></circle>
+<circle cx="136" cy="428.85" r="3.5" fill="#ffaf75"><title>Minute 2 · 3,872</title></circle>
+<circle cx="167" cy="439.61" r="3.5" fill="#ffaf75"><title>Minute 3 · 3,325</title></circle>
+<circle cx="198" cy="419.41" r="3.5" fill="#ffaf75"><title>Minute 4 · 4,352</title></circle>
+<circle cx="229" cy="431.01" r="3.5" fill="#ffaf75"><title>Minute 5 · 3,762</title></circle>
+<circle cx="260" cy="428.48" r="3.5" fill="#ffaf75"><title>Minute 6 · 3,891</title></circle>
+<circle cx="291" cy="463.88" r="3.5" fill="#ffaf75"><title>Minute 7 · 2,091</title></circle>
+<circle cx="322" cy="451.21" r="3.5" fill="#ffaf75"><title>Minute 8 · 2,735</title></circle>
+<circle cx="353" cy="417.64" r="3.5" fill="#ffaf75"><title>Minute 9 · 4,442</title></circle>
+<circle cx="384" cy="444.78" r="3.5" fill="#ffaf75"><title>Minute 10 · 3,062</title></circle>
+<circle cx="415" cy="414.38" r="3.5" fill="#ffaf75"><title>Minute 11 · 4,608</title></circle>
+<circle cx="446" cy="448.1" r="3.5" fill="#ffaf75"><title>Minute 12 · 2,893</title></circle>
+<circle cx="477" cy="455.4" r="3.5" fill="#ffaf75"><title>Minute 13 · 2,522</title></circle>
+<circle cx="508" cy="457.74" r="3.5" fill="#ffaf75"><title>Minute 14 · 2,403</title></circle>
+<circle cx="539" cy="458.61" r="3.5" fill="#ffaf75"><title>Minute 15 · 2,359</title></circle>
+<circle cx="570" cy="394.24" r="3.5" fill="#ffaf75"><title>Minute 16 · 5,632</title></circle>
+<circle cx="601" cy="428.95" r="3.5" fill="#ffaf75"><title>Minute 17 · 3,867</title></circle>
+<circle cx="632" cy="439.88" r="3.5" fill="#ffaf75"><title>Minute 18 · 3,311</title></circle>
+<circle cx="663" cy="448.93" r="3.5" fill="#ffaf75"><title>Minute 19 · 2,851</title></circle>
+<circle cx="694" cy="438.76" r="3.5" fill="#ffaf75"><title>Minute 20 · 3,368</title></circle>
+<circle cx="725" cy="391.72" r="3.5" fill="#ffaf75"><title>Minute 21 · 5,760</title></circle>
+<circle cx="756" cy="451.21" r="3.5" fill="#ffaf75"><title>Minute 22 · 2,735</title></circle>
+<circle cx="787" cy="447.42" r="3.5" fill="#ffaf75"><title>Minute 23 · 2,928</title></circle>
+<circle cx="818" cy="469.31" r="3.5" fill="#ffaf75"><title>Minute 24 · 1,815</title></circle>
+<circle cx="849" cy="391.72" r="3.5" fill="#ffaf75"><title>Minute 25 · 5,760</title></circle>
+<circle cx="880" cy="456.09" r="3.5" fill="#ffaf75"><title>Minute 26 · 2,487</title></circle>
+<circle cx="911" cy="404.31" r="3.5" fill="#ffaf75"><title>Minute 27 · 5,120</title></circle>
+<circle cx="942" cy="389.2" r="3.5" fill="#ffaf75"><title>Minute 28 · 5,888</title></circle>
+<circle cx="973" cy="447.46" r="3.5" fill="#ffaf75"><title>Minute 29 · 2,926</title></circle>
+<circle cx="1004" cy="394.24" r="3.5" fill="#ffaf75"><title>Minute 30 · 5,632</title></circle>
+<polyline points="105,489.4 136,481.89 167,478.53 198,463.76 229,443.76 260,435.69 291,490.35 322,390.38 353,455.83 384,456.38 415,490.21 446,490.37 477,476.35 508,472.24 539,479.83 570,480.42 601,475.28 632,493.73 663,463.15 694,472.98 725,495.17 756,471.02 787,497.45 818,488.48 849,493.1 880,493.2 911,453.87 942,446.88 973,464.43 1004,473.53" fill="none" stroke="#59deca" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="105" cy="489.4" r="3.5" fill="#59deca"><title>Minute 1 · 793</title></circle>
+<circle cx="136" cy="481.89" r="3.5" fill="#59deca"><title>Minute 2 · 1,175</title></circle>
+<circle cx="167" cy="478.53" r="3.5" fill="#59deca"><title>Minute 3 · 1,346</title></circle>
+<circle cx="198" cy="463.76" r="3.5" fill="#59deca"><title>Minute 4 · 2,097</title></circle>
+<circle cx="229" cy="443.76" r="3.5" fill="#59deca"><title>Minute 5 · 3,114</title></circle>
+<circle cx="260" cy="435.69" r="3.5" fill="#59deca"><title>Minute 6 · 3,524</title></circle>
+<circle cx="291" cy="490.35" r="3.5" fill="#59deca"><title>Minute 7 · 745</title></circle>
+<circle cx="322" cy="390.38" r="3.5" fill="#59deca"><title>Minute 8 · 5,828</title></circle>
+<circle cx="353" cy="455.83" r="3.5" fill="#59deca"><title>Minute 9 · 2,500</title></circle>
+<circle cx="384" cy="456.38" r="3.5" fill="#59deca"><title>Minute 10 · 2,472</title></circle>
+<circle cx="415" cy="490.21" r="3.5" fill="#59deca"><title>Minute 11 · 752</title></circle>
+<circle cx="446" cy="490.37" r="3.5" fill="#59deca"><title>Minute 12 · 744</title></circle>
+<circle cx="477" cy="476.35" r="3.5" fill="#59deca"><title>Minute 13 · 1,457</title></circle>
+<circle cx="508" cy="472.24" r="3.5" fill="#59deca"><title>Minute 14 · 1,666</title></circle>
+<circle cx="539" cy="479.83" r="3.5" fill="#59deca"><title>Minute 15 · 1,280</title></circle>
+<circle cx="570" cy="480.42" r="3.5" fill="#59deca"><title>Minute 16 · 1,250</title></circle>
+<circle cx="601" cy="475.28" r="3.5" fill="#59deca"><title>Minute 17 · 1,511</title></circle>
+<circle cx="632" cy="493.73" r="3.5" fill="#59deca"><title>Minute 18 · 573</title></circle>
+<circle cx="663" cy="463.15" r="3.5" fill="#59deca"><title>Minute 19 · 2,128</title></circle>
+<circle cx="694" cy="472.98" r="3.5" fill="#59deca"><title>Minute 20 · 1,628</title></circle>
+<circle cx="725" cy="495.17" r="3.5" fill="#59deca"><title>Minute 21 · 500</title></circle>
+<circle cx="756" cy="471.02" r="3.5" fill="#59deca"><title>Minute 22 · 1,728</title></circle>
+<circle cx="787" cy="497.45" r="3.5" fill="#59deca"><title>Minute 23 · 384</title></circle>
+<circle cx="818" cy="488.48" r="3.5" fill="#59deca"><title>Minute 24 · 840</title></circle>
+<circle cx="849" cy="493.1" r="3.5" fill="#59deca"><title>Minute 25 · 605</title></circle>
+<circle cx="880" cy="493.2" r="3.5" fill="#59deca"><title>Minute 26 · 600</title></circle>
+<circle cx="911" cy="453.87" r="3.5" fill="#59deca"><title>Minute 27 · 2,600</title></circle>
+<circle cx="942" cy="446.88" r="3.5" fill="#59deca"><title>Minute 28 · 2,955</title></circle>
+<circle cx="973" cy="464.43" r="3.5" fill="#59deca"><title>Minute 29 · 2,063</title></circle>
+<circle cx="1004" cy="473.53" r="3.5" fill="#59deca"><title>Minute 30 · 1,600</title></circle>
+<text x="540" y="558" text-anchor="middle" fill="#c1ccdc">Minute</text><text x="30" y="591" font-size="17">At cutoff, writes minus successes  ·  <tspan fill="#ffaf75">Coupled 73,990</tspan>  ·  <tspan fill="#59deca">Split delivery 372</tspan></text></g></svg>

@@ -1,4 +1,6 @@
-# Running the v2 preview
+# Running the archived v2 preview
+
+For the newer stream profile and migration `0006`, see the [stream operations guide](../stream/OPERATIONS.md) and [capacity measurements](../stream/README.md). The commands on this page refer to earlier tags.
 
 Use `release/v2.0` or the `v2.0.0-beta.1` tag. Start with the [beta measurements](beta/README.md) and the [deployment guide](../DEPLOYMENT.md). The service keeps the `/v1` signing and receipt contract. The original source is available at [v1.0.0](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0).
 

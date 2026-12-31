@@ -91,7 +91,7 @@ class AdmissionPressure:
         return await self.app(scope, receive, send)
 
 
-app = FastAPI(title="ActionGate", version="2.0.0-beta.1", lifespan=lifespan)
+app = FastAPI(title="ActionGate", version="2.0.0-rc.1", lifespan=lifespan)
 app.add_middleware(AdmissionPressure)
 app.include_router(router)
 app.include_router(stream.router)

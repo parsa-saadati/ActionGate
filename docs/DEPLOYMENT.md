@@ -1,5 +1,7 @@
 # Hosting ActionGate
 
+For the optional high-throughput refund profile, use the [stream launcher and upgrade instructions](stream/OPERATIONS.md). It runs a separate local receiver with a persistent journal. The commands below describe the classic installation. The current initializer applies revision `0006` even when the extra agent is disabled. Do not roll an installation with stream reservations back to a version that cannot see those keys.
+
 The Compose stack serves the compiled console, REST API and event stream from one origin. Visitor sessions and demo agents use a controlled refund simulator. A dedicated signed agent can also deliver reviewed JSON events to one operator-configured [HTTPS webhook](WEBHOOK.md). Connecting a payment provider requires a provider-specific adapter, destination checks and a tested recovery contract.
 
 ## Install
@@ -51,7 +53,7 @@ docker compose -f docker-compose.yml -f compose.throughput.yml ps -a
 
 This file deliberately leaves the configured quotas and simulator key capacity unchanged. A fresh installation defaults to 100 requests per minute and 10,000 retained simulator keys. Choose operator-approved quotas for your receiver. Use the disposable [capacity tests](v2/beta/README.md) for load testing. They assign independent quotas and keys without touching a live environment. To return to the default settings, stop the profile with the same two files and `down`, then start the base file. Preserve the PostgreSQL volume.
 
-The beta keeps schema revision `0005`. Upgrade API processes and workers together after draining work. A publisher can now pack multiple events for one environment into one internal Redis message. Earlier API processes only decode individual events. The public SSE stream continues to send individual events by default. The console requests `?mode=latest` to refresh from a snapshot on each group. On reconnect, refresh the snapshot even if the previous event ID is known. Stop the beta before restarting the alpha against a compatible database. Use a separate project and a matching backup for v1.
+The archived beta.1 tag used schema revision `0005`. Upgrade API processes and workers together after draining work. A publisher can now pack multiple events for one environment into one internal Redis message. Earlier API processes only decode individual events. The public SSE stream continues to send individual events by default. The console requests `?mode=latest` to refresh from a snapshot on each group. On reconnect, refresh the snapshot even if the previous event ID is known. Stop the beta before restarting the alpha against a compatible database. Use a separate project and a matching backup for v1.
 
 ## Network and session boundary
 
@@ -63,7 +65,7 @@ The beta keeps schema revision `0005`. Upgrade API processes and workers togethe
 
 ## Maintenance
 
-Back up the PostgreSQL named volume or take a database dump before upgrading. Keep the matching environment settings separately. Test restores on an isolated instance. Redis and simulator state are ephemeral. A simulator restart can remove cached responses, so verify pending operations before restarting. Avoid sending real customer information to this stack.
+Back up the PostgreSQL named volume or take a database dump before upgrading. Keep the matching environment settings separately. Test restores on an isolated instance. In the classic deployment Redis and the original simulator are ephemeral. A simulator restart can remove cached responses, so verify pending operations before restarting. Avoid sending real customer information to this stack.
 
 Use `docker compose logs --tail=80 gateway worker gateway-init` to diagnose startup. Stop with `docker compose down` to retain PostgreSQL data. For upgrades review the migrations, rebuild, check the initialization job and health endpoint, then verify an action end to end.
 

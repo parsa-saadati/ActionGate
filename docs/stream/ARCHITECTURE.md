@@ -2,6 +2,21 @@
 
 [Original plan in Persian](PLAN.fa.md) · [Local operation](OPERATIONS.md) · [Previous baseline](../v2/beta/README.md)
 
+## Why these components
+
+The four-process [beta test](../v2/beta/README.md) could return more receipts by accumulating a queue, yet completed only 73,879 of 300,000 operations in the minute. Both admission and delivery had to change. The design goal is a short, observable path from a signed request to a verified result on one host.
+
+| Choice | Reason for this workload | Cost or limit |
+| --- | --- | --- |
+| Go relay with bounded channels | Keep many independent HTTP connections open, limit parallel calls and form groups without changing the public signing protocol. A slow delivery no longer occupies an admission slot while the delivery queue has capacity. | An extra service, two internal calls per group and a new recovery boundary. A full queue still applies backpressure. |
+| Python, FastAPI and the existing policy engine | Use the same signature, validation, rate and policy rules for the new agent. Grouping shares setup and transaction costs without duplicating authorization in Go. | The control service remains on the critical path. Validate new policy mixes separately. |
+| PostgreSQL | Enforce ownership and uniqueness in the same transaction as the decision and dispatch grant. Append the result once and publish via an outbox. No separate broker needs to agree on which keys were accepted. | Admission waits on durable writes. Audit rows, indexes and WAL consume storage. There is no cross-host failover in this profile. |
+| Redis | Share rolling budgets and circuit state between API processes and distribute live UI notifications. | Redis loss can affect quotas and the live feed. Receipts and results survive in PostgreSQL. Clients reload a snapshot on reconnect. |
+| Go receiver with a separate append-only file | Check each HTTP effect against the client receipt and the gateway record using a separate store. Shared file sync amortizes I/O. | This simulator assumes one writer and keeps a growing index in memory. A real provider needs an adapter and its own outcome contract. |
+| React, TypeScript and SSE | Reuse the session and action models, refresh from a consistent snapshot and open an individual receipt in a focused modal. Exact IDs use the server's scoped lookup across pages. | The chart counts admitted operations. It cannot report requests rejected before storage. Large time ranges and many viewers have separate query costs. |
+
+A second distributed queue would add another recovery protocol and another service competing for the same CPU, disk and RAM. The measured need here is to reduce repeated durable mutations and decouple dispatch. If independent hosts or long-lived offline replay become requirements, revisit that decision. Replacing Python end to end would also require revalidating the policy and authorization boundary. These benchmarks do not compare an isolated language change.
+
 ## Transaction boundaries
 
 A signed client still sends one HTTP request per action. The relay recognizes a dedicated principal and envelopes the original timestamp, signature, operation key and UTF-8 body. It rejects repeated header fields and oversized bodies before batching. The Python service checks the internal credential, locks the current agent and environment, validates every HMAC over the original bytes, checks the logical destination, charges both Redis windows and evaluates the active policy revisions. An inactive credential fails closed. The local receiver never has access to the agent signing key.
