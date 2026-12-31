@@ -17,7 +17,7 @@ TARGET = "http://chaos-upstream:8000/api/refunds"
 clock = time.perf_counter
 
 
-def sign(key, amount, secret):
+def sign(key, amount, secret, agent=AGENT):
     body = json.dumps(
         {
             "method": "POST",
@@ -31,7 +31,7 @@ def sign(key, amount, secret):
     return (
         "POST /v1/execute HTTP/1.1\r\nHost: gateway:8000\r\n"
         "Content-Type: application/json\r\nConnection: close\r\n"
-        f"X-Agent-Id: {AGENT}\r\nX-Timestamp: {stamp}\r\n"
+        f"X-Agent-Id: {agent}\r\nX-Timestamp: {stamp}\r\n"
         f"Idempotency-Key: {key}\r\nX-Signature-256: {sig}\r\n"
         f"Content-Length: {len(body)}\r\n\r\n"
     ).encode() + body

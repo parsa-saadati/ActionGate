@@ -44,7 +44,7 @@ from app.models import (
     Environment,
     ExecutionAttempt,
 )
-from app.seed import ENVIRONMENT
+from app.seed import ENVIRONMENT, STREAM_AGENT
 
 DEFAULTS = Settings()
 
@@ -246,6 +246,7 @@ async def start_first(db, first, now, settings):
             False,
             None,
             action.request["target_url"],
+            stream=action.agent_id == STREAM_AGENT,
         )
         for item, action, env in first
     ]
@@ -270,6 +271,7 @@ async def claim_first(db, redis, settings, limit):
                 ActionRequest.request,
                 ActionRequest.first_sent_at,
                 ActionRequest.upstream_key,
+                ActionRequest.agent_id,
                 Environment.kind,
                 Environment.expires_at,
                 Environment.status.label("env_status"),
@@ -355,6 +357,7 @@ async def claim_first(db, redis, settings, limit):
             False,
             None,
             TARGET,
+            stream=r.agent_id == STREAM_AGENT,
         )
         for r in first
     ]
@@ -496,6 +499,7 @@ def start_job(item, action, env, uncertain, until, now, settings):
         uncertain,
         until,
         action.request["target_url"],
+        stream=action.agent_id == STREAM_AGENT,
     )
 
 
@@ -596,7 +600,22 @@ async def execute_job(client, job):
     if job.cached_only and (not job.retry_until or datetime.now(UTC) >= job.retry_until):
         result = UNKNOWN
     else:
-        result = await send(client, job) if job.target == TARGET else await deliver(job)
+        if job.stream:
+            # Approved and deferred stream refunds must reach the same receiver.
+            secret = os.getenv("STREAM_RECEIVER_TOKEN")
+            if not secret or job.target != TARGET:
+                result = UNKNOWN
+            else:
+                async with httpx.AsyncClient(
+                    base_url="http://stream-receiver:8000",
+                    trust_env=False,
+                    follow_redirects=False,
+                    timeout=12,
+                    headers={"X-Chaos-Token": secret},
+                ) as receiver:
+                    result = await send(receiver, job)
+        else:
+            result = await send(client, job) if job.target == TARGET else await deliver(job)
     return job, result, (monotonic() - start) * 1000
 
 

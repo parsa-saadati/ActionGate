@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from time import monotonic
 
 import httpx
@@ -14,6 +15,7 @@ from app.core.sandbox import Sandbox
 from app.engine.review import expire_tasks
 from app.events import publish
 from app.models import ActionRequest, Agent, Environment
+from app.stream import publish_stream, sweep
 
 
 async def cleanup(sessions, redis, client, sandbox):
@@ -77,6 +79,8 @@ async def maintenance(sessions, redis, client):
         try:
             if monotonic() >= due:
                 due = monotonic() + 1
+                if os.getenv("AG_STREAM_ENABLED") == "1":
+                    await sweep(sessions)
                 async with sessions.begin() as db:
                     await sandbox.expire(db)
                     await expire_tasks(db)
@@ -89,7 +93,9 @@ async def maintenance(sessions, redis, client):
                         initialized = True
                         logging.warning("Planner warmup skipped (%s)", type(exc).__name__)
             more = await publish(sessions, redis)
-            await asyncio.sleep(0 if more else 0.1)
+            if os.getenv("AG_STREAM_ENABLED") == "1":
+                more = await publish_stream(sessions, redis) or more
+            await asyncio.sleep(0 if more else 0.03)
         except (SQLAlchemyError, RedisError, httpx.HTTPError, OSError, TimeoutError) as exc:
             logging.warning("Maintenance deferred (%s)", type(exc).__name__)
             await asyncio.sleep(1)

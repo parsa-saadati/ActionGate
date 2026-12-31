@@ -1,0 +1,9 @@
+services:
+  postgres:
+    command: ["postgres","-c","shared_buffers=1536MB","-c","track_commit_timestamp=on","-c","max_wal_size=3GB","-c","checkpoint_timeout=15min","-c","track_wal_io_timing=on"]
+  gateway:
+    volumes:
+      - ./scripts:/app/scripts:ro
+    environment:
+      # Only the ephemeral client receives the receiver credential via compose run.
+      AG_DRIVER_STREAM: "1"

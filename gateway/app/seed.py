@@ -12,6 +12,7 @@ from app.db import make_engine
 from app.models import Agent, Environment, Policy
 
 ENVIRONMENT = UUID("10000000-0000-4000-8000-000000000001")
+STREAM_AGENT = UUID("10000000-0000-4000-8000-000000000013")
 AGENTS = [UUID(f"10000000-0000-4000-8000-{i:012}") for i in (11, 12)]
 POLICIES = [UUID(f"10000000-0000-4000-8000-{i:012}") for i in (31, 32, 33)]
 RULES = [
@@ -58,6 +59,19 @@ async def seed(conn: AsyncConnection) -> None:
                 environment_id=ENVIRONMENT,
                 name=f"demo-{index}",
                 key_ref=f"env:ACTIONGATE_DEMO_KEY_{index}",
+                max_rpm=rpm,
+                allowed_targets=["http://chaos-upstream:8000"],
+            )
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+    if os.getenv("AG_STREAM_ENABLED") == "1":
+        await conn.execute(
+            insert(Agent)
+            .values(
+                id=STREAM_AGENT,
+                environment_id=ENVIRONMENT,
+                name="stream-refunds",
+                key_ref="env:AG_STREAM_SECRET",
                 max_rpm=rpm,
                 allowed_targets=["http://chaos-upstream:8000"],
             )

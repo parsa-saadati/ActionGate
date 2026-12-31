@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import os
 import time
 from collections import Counter, deque
 from math import ceil
 from uuid import UUID, uuid4
 
-from scripts.burst_client import sign
+from scripts.burst_client import AGENT, sign
 
 clock = time.perf_counter
 
@@ -51,6 +52,10 @@ async def drive(
     partition=None,
 ):
     target = ("127.0.0.1", probe_port) if probe_port else ("gateway", 8000)
+    agent = AGENT
+    if not probe_port and os.getenv("AG_DRIVER_STREAM") == "1":
+        target = ("relay", 8000)
+        agent = "10000000-0000-4000-8000-000000000013"
     idle = deque()
     for i in range(0, connections, 100):
         idle.extend(
@@ -124,7 +129,7 @@ async def drive(
                 continue
             reader, writer = idle.popleft()
             key = str(uuid4())
-            packet = sign(key, amount, secret).replace(
+            packet = sign(key, amount, secret, agent).replace(
                 b"Connection: close", b"Connection: keep-alive"
             )
             issued = clock()

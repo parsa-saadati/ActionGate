@@ -86,6 +86,30 @@ async def replay(db, uid, letter_id, key, changes):
         decision = (await rules(db, uid)).evaluate(payload)
     except ValueError:
         return error(422, "invalid_request")
+    from app.seed import STREAM_AGENT
+
+    if agent.id == STREAM_AGENT:
+        from sqlalchemy.dialects.postgresql import insert
+
+        from app.engine.idempotency import fingerprint
+        from app.models import StreamAction
+
+        reserved = await db.scalar(
+            insert(StreamAction)
+            .values(
+                environment_id=uid,
+                agent_id=agent.id,
+                key=key,
+                digest=fingerprint(payload),
+                compact=False,
+                amount=0,
+                currency="",
+            )
+            .on_conflict_do_nothing()
+            .returning(StreamAction.id)
+        )
+        if not reserved:
+            return error(409, "replay_blocked")
     result = await admit(
         db,
         environment_id=uid,

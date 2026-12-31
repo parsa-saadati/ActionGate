@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
+import sqlalchemy as sa
 from sqlalchemy import CheckConstraint as Check
 from sqlalchemy import (
     DateTime,
@@ -297,3 +298,61 @@ class EventOutbox(Base):
     event_id: Mapped[UUID] = mapped_column(
         ForeignKey("audit_events.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+class StreamAction(Base):
+    """One immutable key reservation. Non-compact decisions use the ordinary workflow."""
+
+    __tablename__ = "stream_actions"
+    __table_args__ = (
+        Unique("agent_id", "key"),
+        ForeignKeyConstraint(
+            ["environment_id", "agent_id"], ["agents.environment_id", "agents.id"]
+        ),
+        ForeignKeyConstraint(
+            ["environment_id", "policy", "revision"],
+            ["policies.environment_id", "policies.id", "policies.version"],
+        ),
+        Index(None, "environment_id", "created_at", "id", postgresql_where=text("compact")),
+        Check("NOT compact OR (amount > 0 AND currency ~ '^[A-Z]{3}$')", name="refund"),
+    )
+    id: Mapped[Id]
+    environment_id: Mapped[UUID]
+    agent_id: Mapped[UUID]
+    key: Mapped[str]
+    digest: Mapped[str]
+    compact: Mapped[bool]
+    amount: Mapped[int] = mapped_column(sa.BigInteger)
+    currency: Mapped[str]
+    policy: Mapped[UUID | None]
+    revision: Mapped[int | None]
+    upstream_key: Mapped[UUID] = mapped_column(server_default=text("gen_random_uuid()"))
+    created_at: Mapped[Created]
+
+
+class StreamResult(Base):
+    __tablename__ = "stream_results"
+    __table_args__ = (
+        Check("status IN ('succeeded','failed_fast','outcome_unknown')", name="state"),
+    )
+    id: Mapped[UUID] = mapped_column(ForeignKey("stream_actions.id"), primary_key=True)
+    status: Mapped[str]
+    code: Mapped[int]
+    elapsed_us: Mapped[int]
+    confirmed: Mapped[int | None] = mapped_column(sa.BigInteger)
+    finished: Mapped[Created]
+
+
+class StreamLease(Base):
+    __tablename__ = "stream_leases"
+    token: Mapped[UUID] = mapped_column(primary_key=True)
+    ids: Mapped[list[UUID]] = mapped_column(sa.ARRAY(sa.Uuid))
+    created_at: Mapped[Created]
+
+
+class StreamOutbox(Base):
+    __tablename__ = "stream_outbox"
+    sequence: Mapped[int] = mapped_column(sa.BigInteger, primary_key=True)
+    ids: Mapped[list[UUID]] = mapped_column(sa.ARRAY(sa.Uuid))
+    states: Mapped[list[str] | None] = mapped_column(sa.ARRAY(sa.Text))
+    created_at: Mapped[Created]

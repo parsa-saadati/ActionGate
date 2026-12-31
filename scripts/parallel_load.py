@@ -21,7 +21,11 @@ def child(pipe, path, slot, rate, seconds, connections):
                 rate // 4,
                 seconds,
                 connections // 4,
-                os.environ["ACTIONGATE_DEMO_KEY_1"].encode(),
+                os.environ[
+                    "AG_STREAM_SECRET"
+                    if os.getenv("AG_DRIVER_STREAM") == "1"
+                    else "ACTIONGATE_DEMO_KEY_1"
+                ].encode(),
                 spool,
                 partition=(pipe, slot, 4),
             )

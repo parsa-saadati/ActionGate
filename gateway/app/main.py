@@ -17,6 +17,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app import stream
 from app.core.access import RateLimited, Scope
 from app.core.management import authenticate
 from app.core.sandbox import Sandbox
@@ -26,7 +27,7 @@ from app.db import make_engine
 from app.engine.batch import Admissions, Overloaded
 from app.management import router
 from app.models import Agent, Environment, ExecutionAttempt
-from app.seed import AGENTS, ENVIRONMENT
+from app.seed import AGENTS, ENVIRONMENT, STREAM_AGENT
 from app.views import error, snapshot
 
 
@@ -50,6 +51,16 @@ async def lifespan(app: FastAPI):
     for i, agent in enumerate(AGENTS, 1):
         name = f"ACTIONGATE_DEMO_KEY_{i}"
         app.state.keys[agent] = (name, os.environ[name].encode())
+    if os.environ.get("AG_STREAM_ENABLED") == "1":
+        key = credential("AG_STREAM_SECRET")
+        token = credential("AG_STREAM_TOKEN")
+        if (
+            key == token
+            or STREAM_AGENT in app.state.keys
+            or any(v[1] in (key.encode(), token.encode()) for v in app.state.keys.values())
+        ):
+            raise ValueError("Stream credentials must be independent")
+        app.state.keys[STREAM_AGENT] = ("AG_STREAM_SECRET", key.encode())
     try:
         async with Redis(
             host=os.getenv("REDIS_HOST", "127.0.0.1"),
@@ -83,6 +94,7 @@ class AdmissionPressure:
 app = FastAPI(title="ActionGate", version="2.0.0-beta.1", lifespan=lifespan)
 app.add_middleware(AdmissionPressure)
 app.include_router(router)
+app.include_router(stream.router)
 
 
 @app.exception_handler(LookupError)
@@ -202,7 +214,7 @@ async def execute(request: Request):
         uid = UUID(request.headers.get("x-agent-id", ""))
     except ValueError as exc:
         raise PermissionError("unauthorized") from exc
-    if uid not in state.keys:
+    if uid == STREAM_AGENT or uid not in state.keys:
         raise PermissionError("unauthorized")
     if not hasattr(state, "admissions"):
         state.admissions = Admissions(identify, int(os.getenv("AG_BATCH_SIZE", "64")))
@@ -237,6 +249,10 @@ async def get_action(action_id: UUID, request: Request):
             else:
                 principal = await authenticate(db, request)
                 scope = Scope(principal.uid)
+            if scope.agent_id in (None, STREAM_AGENT):
+                row = await stream.read_one(db, scope.environment_id, action_id)
+                if row:
+                    return stream.response(row)
             action = await scope.get_action(db, action_id)
         except LookupError:
             return error(404, "not_found")

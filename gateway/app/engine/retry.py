@@ -67,6 +67,7 @@ class Job:
     cached_only: bool
     retry_until: datetime | None
     target: str = TARGET
+    stream: bool = False
 
 
 @dataclass(frozen=True)

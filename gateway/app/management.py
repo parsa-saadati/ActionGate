@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select, text, tuple_
 
+from app import stream
 from app.core.circuits import HOST, breaker
 from app.core.management import managed, read_snapshot
 from app.core.sandbox import Visitor
@@ -18,7 +19,7 @@ from app.engine.idempotency import Effect
 from app.engine.policy import Rule
 from app.engine.replay import Replay, replay
 from app.engine.review import review, revisions, rules, submit
-from app.events import stream
+from app.events import stream as event_stream
 from app.models import (
     ActionRequest,
     Agent,
@@ -190,7 +191,7 @@ async def events(request: Request, mode: Literal["all", "latest"] = "all"):
     async with managed(request) as (_, p):
         pass
     return StreamingResponse(
-        stream(request, p, latest=mode == "latest"),
+        event_stream(request, p, latest=mode == "latest"),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
@@ -225,24 +226,25 @@ async def actions(
         ):
             if value is not None:
                 query = query.where(column == value)
+        last = None
         if cursor:
-            last = await db.scalar(
-                select(ActionRequest).where(
-                    ActionRequest.environment_id == p.uid, ActionRequest.id == cursor
-                )
-            )
+            last = await stream.cursor_row(db, p.uid, cursor)
             if not last:
                 return error(404, "not_found")
             query = query.where(
                 tuple_(ActionRequest.created_at, ActionRequest.id) < (last.created_at, last.id)
             )
-        rows = (
-            await db.scalars(
-                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()).limit(
-                    limit + 1
-                )
-            )
-        ).all()
+        merged, next_cursor = await stream.mixed_page(
+            db,
+            p.uid,
+            query,
+            limit,
+            last,
+            status=status,
+            agent_id=agent_id,
+            decision=policy_decision,
+        )
+        rows = [a for _, _, a, _ in merged if a]
         attempts = defaultdict(list)
         if rows:
             for a in await db.scalars(
@@ -255,8 +257,11 @@ async def actions(
             ):
                 attempts[a.action_id].append(a)
         return {
-            "items": [snapshot(r, attempts[r.id]) for r in rows[:limit]],
-            "next_cursor": str(rows[limit - 1].id) if len(rows) > limit else None,
+            "items": [
+                snapshot(r, attempts[r.id]) if r else stream.response(event)
+                for _, _, r, event in merged
+            ],
+            "next_cursor": next_cursor,
         }
 
 
@@ -285,6 +290,13 @@ async def traffic(request: Request, minutes: int = 1):
             FROM action_requests
             WHERE environment_id=:env AND created_at <= now()
                 AND created_at > now() - make_interval(mins => CAST(:step AS integer))
+            GROUP BY 1,2
+            UNION ALL
+            SELECT floor(extract(epoch FROM (now()-a.created_at)) / CAST(:step AS int))::int,
+                   coalesce(r.status,'executing'),count(*)
+            FROM stream_actions a LEFT JOIN stream_results r USING(id)
+            WHERE a.environment_id=:env AND a.compact AND a.created_at<=now()
+                AND a.created_at > now() - make_interval(mins => CAST(:step AS integer))
             GROUP BY 1,2
         """),
             {"step": minutes, "env": p.uid},
@@ -341,20 +353,22 @@ async def console_snapshot(request: Request, cursor: UUID | None = None, focus: 
     """Batch one console refresh so a burst of events consumes one read quota."""
     async with read_snapshot(request) as (db, p):
         query = select(ActionRequest).where(ActionRequest.environment_id == p.uid)
+        last = None
         if cursor:
-            last = await db.scalar(query.where(ActionRequest.id == cursor))
+            last = await stream.cursor_row(db, p.uid, cursor)
             if not last:
                 return error(404, "not_found")
             query = query.where(
                 tuple_(ActionRequest.created_at, ActionRequest.id) < (last.created_at, last.id)
             )
-        rows = (
-            await db.scalars(
-                query.order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()).limit(251)
-            )
-        ).all()
-        page = rows[:250]
-        related = await related_actions(db, p.uid, page, focus, not cursor and len(rows) > 250)
+        merged, next_cursor = await stream.mixed_page(db, p.uid, query, 250, last)
+        page = [a for _, _, a, _ in merged if a]
+        related = await related_actions(db, p.uid, page, focus, not cursor and bool(next_cursor))
+        pinned = []
+        if focus and all(focus != r[1] for r in merged):
+            extra = await stream.read_one(db, p.uid, focus)
+            if extra:
+                pinned.append(stream.response(extra, console=True))
         ids = [a.id for a in (*page, *related)]
 
         def scoped(model):
@@ -393,9 +407,12 @@ async def console_snapshot(request: Request, cursor: UUID | None = None, focus: 
             "expires_at": utc(p.expires),
             "policies": [policy_view(r) for r in await revisions(db, p.uid)],
             "circuit": await breaker(request.app.state.redis, p.uid, "read"),
-            "next_cursor": str(page[-1].id) if len(rows) > 250 else None,
-            "items": [project(a) for a in page],
-            "related": [project(a) for a in related],
+            "next_cursor": next_cursor,
+            "items": [
+                project(a) if a else stream.response(event, console=True)
+                for _, _, a, event in merged
+            ],
+            "related": [project(a) for a in related] + pinned,
         }
 
 
@@ -454,7 +471,20 @@ async def metrics(request: Request):
             .mappings()
             .one()
         )
-        return dict(row)
+        totals = dict(row)
+        compact = (
+            await db.execute(
+                text("""
+        SELECT count(*), count(*) FILTER (WHERE r.status='outcome_unknown')
+        FROM stream_actions a LEFT JOIN stream_results r USING(id)
+        WHERE a.environment_id=:uid AND a.compact
+        """),
+                {"uid": p.uid},
+            )
+        ).one()
+        totals["total_actions"] += compact[0]
+        totals["outcome_unknown"] += compact[1]
+        return totals
 
 
 @router.get("/circuits")

@@ -1,0 +1,58 @@
+# Add the independent stream credential at first boot. Other agents, sandbox
+# and management endpoints retain their existing policies and workflows.
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_buffers=1536MB", "-c", "max_wal_size=3GB", "-c", "checkpoint_timeout=15min"]
+  gateway-init:
+    environment:
+      AG_STREAM_ENABLED: "1"
+  gateway:
+    environment:
+      AG_STREAM_ENABLED: "1"
+      AG_STREAM_TOKEN: ${AG_STREAM_TOKEN:?set a unique internal token}
+      AG_STREAM_SECRET: ${AG_STREAM_SECRET:?set an independent stream agent key}
+      WEB_CONCURRENCY: "4"
+      UVICORN_ACCESS_LOG: "false"
+  worker:
+    environment:
+      AG_STREAM_ENABLED: "1"
+      STREAM_RECEIVER_TOKEN: ${STREAM_RECEIVER_TOKEN:?set a unique receiver token}
+    depends_on:
+      stream-receiver: {condition: service_healthy}
+  stream-receiver:
+    build: ./stream
+    entrypoint: ["/receiver"]
+    environment:
+      STREAM_RECEIVER_TOKEN: ${STREAM_RECEIVER_TOKEN:?set a unique receiver token}
+      GOMAXPROCS: "3"
+    volumes:
+      - streamdata:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:8000/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  relay:
+    build: ./stream
+    environment:
+      AG_STREAM_TOKEN: ${AG_STREAM_TOKEN}
+      STREAM_RECEIVER_TOKEN: ${STREAM_RECEIVER_TOKEN}
+      GOMAXPROCS: "5"
+    depends_on:
+      gateway: {condition: service_healthy}
+      stream-receiver: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${AG_RELAY_PORT:-18081}:8000"
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:8000/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  streamdata:
