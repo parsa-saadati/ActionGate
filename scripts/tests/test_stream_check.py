@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.stream_check import evaluate
+from scripts.stream_check import evaluate, minutes
 from scripts.stream_local import NAMES, generate, settings
 
 ARCHIVE = Path(__file__).resolve().parents[2] / "docs" / "stream" / "results"
@@ -87,3 +87,18 @@ def test_private_launcher_keeps_independent_keys_across_runs(tmp_path):
     path.write_text(path.read_text().replace("127.0.0.1", "other.invalid"))
     with pytest.raises(ValueError, match="origin"):
         settings(path)
+
+
+def test_minutes_distinguish_uncommitted_traffic_from_committed_backlog():
+    r = load("stream-soak")
+    rows = list(minutes(r))
+    assert len(rows) == 30
+    end = r["timeline"][-1]
+    assert sum(row["writes"] for row in rows) == r["sent"] == 9_000_000
+    for col, source in (("committed", "stored"), ("completed", "completed")):
+        assert sum(row[col] for row in rows) == end[source]
+    assert rows[-1]["backlog_at_end"] == 124
+    assert rows[-1]["cumulative_writes_minus_stored"] == r["http"]["503"] + 136
+    assert min(row["min_writes_per_s"] for row in rows) == min(r["writes_per_second"])
+    assert max(row["peak_unpublished"] for row in rows) == 7760
+    assert not evaluate(r)["sustained_5000"]

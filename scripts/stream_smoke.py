@@ -164,6 +164,29 @@ def smoke(compose, env):
         assert check(submit("lost"), 409)["code"] == "outcome_unknown"
         assert check(submit("same"), 200, "Action") == saved
         assert stats() == {"calls": 0, "effects": 2}
+
+        def inspect(action_id, ok):
+            out = compose(
+                "exec",
+                "-T",
+                "worker",
+                "python",
+                "-m",
+                "app.stream_inspect",
+                action_id,
+                capture=True,
+                check=ok,
+            )
+            return json.loads(out)
+
+        confirmed = inspect(uid, True)
+        missing = inspect(lost, False)
+        assert confirmed["journal"] == "matched" and confirmed["status"] == "succeeded"
+        assert (
+            missing["journal"] == "not_observed"
+            and missing["status"] == "outcome_unknown"
+        )
+        assert stats() == {"calls": 0, "effects": 2}
         # Suspend the agent through the same persistent control plane.
         sql(f"UPDATE agents SET is_active=false WHERE id='{AGENT}'")
         blocked = submit("disabled")

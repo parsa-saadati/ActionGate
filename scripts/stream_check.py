@@ -1,6 +1,7 @@
 """Recompute gates from the complete measurement, without running any services."""
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -99,11 +100,41 @@ def summary(r):
     }
 
 
+def minutes(data):
+    previous = {"stored": 0, "completed": 0}
+    written = 0
+    for start in range(0, data["seconds"], 60):
+        stop = min(start + 60, data["seconds"])
+        end = data["timeline"][stop - 1]
+        sample = data["samples"][start:stop]
+        writes = data["writes_per_second"][start:stop]
+        written += sum(writes)
+        yield {
+            "second": stop,
+            "seconds_in_bucket": stop - start,
+            "writes": sum(writes),
+            "min_writes_per_s": min(writes),
+            "max_writes_per_s": max(writes),
+            "cumulative_writes_minus_stored": written - end["stored"],
+            "committed": end["stored"] - previous["stored"],
+            "completed": end["completed"] - previous["completed"],
+            "backlog_at_end": end["backlog"],
+            "peak_committed_backlog": max(
+                r["backlog"] for r in data["timeline"][start:stop]
+            ),
+            "peak_leased": max(r["pending"] for r in sample),
+            "peak_unpublished": max(r["unpublished"] for r in sample),
+        }
+        previous = end
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("files", nargs="+", type=Path)
     p.add_argument("--require-sustained", action="store_true")
+    p.add_argument("--minutes", type=Path, help="Export per-minute committed activity")
     args = p.parse_args()
+    table = []
     sustained = False
     for path in args.files:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -112,5 +143,11 @@ if __name__ == "__main__":
             raise SystemExit(f"Gate mismatch in {path}")
         print(path.name, json.dumps(out))
         sustained |= out["checks"]["sustained_5000"]
+        table.extend({"recording": path.name, **row} for row in minutes(data))
+    if args.minutes:
+        with args.minutes.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(table[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(table)
     if args.require_sustained and not sustained:
         raise SystemExit(1)

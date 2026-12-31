@@ -4,7 +4,7 @@ import asyncio
 import hmac
 import json
 import time
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -137,3 +137,79 @@ async def test_injected_admission_rollback_does_not_grant(control, sessions):
         await submit(control, packet("rollback"))
     async with sessions() as db:
         assert not (await db.scalars(select(StreamAction))).all()
+
+
+async def test_outbox_rolls_back_and_repeats_the_same_events_after_redis_error(control, sessions):
+    from app.events import channel, sse_packet
+
+    grant = await submit(control, packet("events-1"), packet("events-2"))
+    ids = [it["id"] for it in grant["items"]]
+    payload = {"token": grant["token"], "items": [[uid, 200, 100, 80] for uid in ids]}
+    assert (await control.post("/_stream/finish", json=payload)).json() == {"saved": 2}
+
+    redis = MagicMock()
+    pipe = redis.pipeline.return_value.__aenter__.return_value
+    pipe.publish = MagicMock()
+    pipe.execute = AsyncMock(side_effect=[ConnectionError("interrupted"), None])
+    with pytest.raises(ConnectionError, match="interrupted"):
+        await stream.publish_stream(sessions, redis)
+    first = list(pipe.publish.call_args_list)
+    assert len(first) == 2
+    pipe.publish.reset_mock()
+    await stream.publish_stream(sessions, redis)
+    assert pipe.publish.call_args_list == first
+    frames = []
+    for call in first:
+        topic, data = call.args
+        assert topic == channel(ENVIRONMENT)
+        raw = sse_packet(data.encode())
+        frames.extend(
+            json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: ")
+        )
+    assert len({e["event_id"] for e in frames}) == len(frames) == 6
+    for uid in ids:
+        assert [(e["version"], e["status"]) for e in frames if e["action_id"] == uid] == [
+            (1, "queued"),
+            (2, "executing"),
+            (3, "succeeded"),
+        ]
+    await stream.publish_stream(sessions, redis)
+    assert pipe.execute.await_count == 2
+
+
+@pytest.mark.parametrize(
+    ("amount", "currency", "result"),
+    [(2, "USD", "matched"), (1, "USD", "mismatch"), (2, "EUR", "mismatch")],
+)
+async def test_journal_inspection_is_read_only_and_checks_amount_and_unit(amount, currency, result):
+    from app.stream_inspect import inspect_effect
+
+    key = uuid4()
+
+    def receive(request):
+        assert request.method == "GET"
+        if request.url.path == "/stats":
+            return httpx.Response(200, json={"effects": 1})
+        assert request.url.path == "/effects"
+        return httpx.Response(200, text=f"{key.hex}\t2\tUSD\n")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(receive), base_url="http://receiver"
+    ) as client:
+        assert await inspect_effect(client, key, amount, currency) == result
+        assert await inspect_effect(client, uuid4(), amount, currency) == "not_observed"
+
+
+async def test_incomplete_journal_is_not_mistaken_for_a_missing_effect():
+    from app.stream_inspect import inspect_effect
+
+    def receive(request):
+        if request.url.path == "/stats":
+            return httpx.Response(200, json={"effects": 1})
+        return httpx.Response(200, content=b"")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(receive), base_url="http://receiver"
+    ) as client:
+        with pytest.raises(ValueError, match="incomplete"):
+            await inspect_effect(client, uuid4(), 1, "USD")

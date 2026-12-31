@@ -6,7 +6,7 @@ import re
 import secrets
 import subprocess
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / ".env.stream"
@@ -97,12 +97,18 @@ def example(cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["start", "stop", "example", "status"])
+    parser.add_argument(
+        "command",
+        choices=["start", "stop", "example", "status", "operator-cookie", "inspect"],
+    )
+    parser.add_argument("action_id", nargs="?", type=UUID, help="For inspect only")
     parser.add_argument("--port", type=int, help="First start only, default 18081")
     parser.add_argument(
         "--rpm", type=int, help="Initial shared quota per minute, default 100"
     )
     args = parser.parse_args()
+    if (args.command == "inspect") != (args.action_id is not None):
+        parser.error("Only inspect takes a required action ID")
     if (
         args.port is not None
         and not 1024 <= args.port <= 65535
@@ -134,16 +140,28 @@ def main():
         "compose.stream.yml",
     ]
     actions = {
+        "inspect": [
+            "exec",
+            "-T",
+            "worker",
+            "python",
+            "-m",
+            "app.stream_inspect",
+            str(args.action_id),
+        ],
         "start": ["up", "-d", "--build", "--wait", "--wait-timeout", "180"],
         "stop": ["down"],
         "status": ["ps"],
+        "operator-cookie": ["exec", "-T", "gateway", "python", "-m", "app.operator"],
     }
     env = os.environ.copy()
     for key in list(env):
         if key in cfg or key.startswith("AG_WEBHOOK"):
             del env[key]
-    subprocess.run(cmd + actions[args.command], cwd=ROOT, env=env, check=True)
-    if args.command != "stop":
+    result = subprocess.run(cmd + actions[args.command], cwd=ROOT, env=env, check=False)
+    if result.returncode or args.command == "inspect":
+        raise SystemExit(result.returncode)
+    if args.command not in {"stop", "operator-cookie"}:
         print(cfg["AG_ORIGIN"])
 
 
