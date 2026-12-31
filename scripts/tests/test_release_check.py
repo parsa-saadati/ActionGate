@@ -5,13 +5,21 @@ from pathlib import Path
 
 import pytest
 
-from scripts.release_check import audit
+from scripts.release_check import audit, rate_summary
 
 ARCHIVE = Path(__file__).resolve().parents[2] / "docs/performance/step-1/results"
 
 
 def recording(filename):
     return json.loads((ARCHIVE / filename).read_text(encoding="utf-8"))
+
+
+def test_one_good_minute_does_not_qualify_as_a_repeated_pass():
+    good = {"rate": 1000, "qualified": True, "seconds": 60, "stage": "full"}
+    assert rate_summary([good, {**good, "seconds": 12}]) == ([1000], [])
+    assert rate_summary([good, {**good, "qualified": False}]) == ([1000], [])
+    assert rate_summary([good, {**good, "stage": "split"}]) == ([1000], [])
+    assert rate_summary([good, good]) == ([1000], [1000])
 
 
 def test_audited_overload_is_still_a_capacity_failure():

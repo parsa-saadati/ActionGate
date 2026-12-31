@@ -1,8 +1,8 @@
 # Running the v2 preview
 
-Use the `v2` branch or `v2.0.0-alpha.1` tag. The service keeps the `/v1` signing and receipt contract. The original source is available at [v1.0.0](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0).
+Use `release/v2.0` or the `v2.0.0-beta.1` tag. Start with the [beta measurements](beta/README.md) and the [deployment guide](../DEPLOYMENT.md). The service keeps the `/v1` signing and receipt contract. The original source is available at [v1.0.0](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0).
 
-## Reproduce the load tests
+## Reproduce the archived alpha load tests
 
 > These commands describe the archived `v2.0.0-alpha.1` runner. Check out that tag to reproduce the original pre-signed runs. The [Step 0 measurement guide](../performance/step-0/README.md) covers streaming signatures, commit-based cutoffs and per-effect verification on the performance branch.
 
@@ -37,9 +37,9 @@ The generator caps runs at 180 seconds and 600,000 requests. A 30-minute test ne
 
 The benchmark is already isolated. For a persistent second stack, use a separate checkout with a private `.env`, unique keys and unused ports. For example, set `POSTGRES_PORT=55433`, `REDIS_PORT=56380`, `CHAOS_PORT=18001`, `GATEWAY_PORT=18081` and `AG_ORIGIN=http://127.0.0.1:18081`. Start it with `docker compose -p actiongate-v2 up --build --wait --scale worker=4`. Use the same project flag for subsequent commands. Keep the v1 volume separate.
 
-The two-process test profile uses `AG_API_PROCESSES=2`, `AG_WORKER_CONCURRENCY=48` per replica, `AG_BATCH_SIZE=64`, `AG_PENDING_LIMIT=512` per principal per process, and `AG_ACCESS_LOG=false`. The benchmark seeds both quotas and the simulator key capacity for the scheduled volume. Default local quotas remain low. Seed changes do not raise quotas on existing accounts. Set quotas and retention deliberately for a real deployment.
+For beta, use the [single-host override](../../compose.throughput.yml) and [upgrade the API and workers together](../DEPLOYMENT.md#optional-single-host-profile). The archived alpha two-process test profile used `AG_API_PROCESSES=2`, `AG_WORKER_CONCURRENCY=48` per replica, `AG_BATCH_SIZE=64`, `AG_PENDING_LIMIT=512` per principal per process, and `AG_ACCESS_LOG=false`. The benchmark seeds both quotas and the simulator key capacity for the scheduled volume. Default local quotas remain low. Seed changes do not raise quotas on existing accounts. Set quotas and retention deliberately for a real deployment.
 
-With three processes and four workers, each admitting process holds its own bounded queue. Reserve some CPU for the database, HTTP destination and event outbox. The 1,900/s run used three API processes and the same worker profile. The 5,000/s overload run used a smaller pending limit to bound admission latency. Increasing this limit alone can move rejected work into a growing queue.
+In the alpha run with three processes and four workers, each admitting process held its own bounded queue. Reserve some CPU for the database, HTTP destination and event outbox. The 1,900/s run used three API processes and the same worker profile. The 5,000/s overload run used a smaller pending limit to bound admission latency. Increasing this limit alone can move rejected work into a growing queue.
 
 ## Migration and rollback
 

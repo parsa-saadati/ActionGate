@@ -1,8 +1,8 @@
 # ActionGate
 
-**Preview 2.0.0-alpha.1** · [Previous version](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0) · [Upgrade guide](docs/v2/OPERATIONS.md)
+**Preview 2.0.0-beta.1** · [Previous version](https://github.com/parsa-saadati/ActionGate/tree/v1.0.0) · [Upgrade guide](docs/v2/OPERATIONS.md)
 
-[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Sustained load](docs/v2/OPERATIONS.md) · [Burst](docs/BURST.md)
+[فارسی](README.fa.md) · [API](contracts/openapi.yaml) · [Connect a service](docs/WEBHOOK.md) · [Deployment](docs/DEPLOYMENT.md) · [Sustained load](docs/v2/beta/README.md) · [Burst](docs/BURST.md)
 
 A refund succeeds, then the connection drops. The agent sees a timeout. A second attempt with a new key could pay the customer twice.
 
@@ -22,6 +22,14 @@ https://github.com/user-attachments/assets/4714e43e-af8a-4d59-85b5-a660e79892f2
 | 02:01 | Connect a fulfillment service |
 
 ## What can v2 sustain on one machine?
+
+**The beta did not reach 5,000 requests/s.** In the four-process minute, all 300,000 signed requests were sent on schedule. The API accepted 97,842 and returned 202,158 overload responses. By 60 seconds, 73,879 had completed. Clearing the rest took another 16.73 seconds.
+
+Only one of the two 1,000/s runs passed. The first accepted 60,000 requests with p95 at 182.18 ms. The repeat rejected 291 requests and p95 rose to 449.85 ms. Both 700/s windows passed, first on a fresh database and then with the prior 42,000 actions retained. All 84,000 requests were accepted and reconciled, with p95 receipt times of 58.35 and 80.76 ms respectively. At 1,200/s all 72,000 requests received receipts, but p95 latency was 219.32 ms against a 200 ms budget. These are one-minute tests on one machine with the HTTP refund simulator. The 30-minute qualification remains open.
+
+See the [beta report and reproduction commands](docs/v2/beta/README.md), [console investigation](docs/v2/beta/before.csv), [window-by-window audit](docs/v2/beta/windows.csv) and [optional deployment profile](docs/DEPLOYMENT.md#optional-single-host-profile). The measurements below used an earlier build and methodology.
+
+### Earlier alpha measurements
 
 **In a 60-second run at 1,900 requests/s, all 114,000 requests received HTTP 202.** This measurement preceded the last outbox update. The simulator completed 113,519 refunds near the end of traffic and all 114,000 by the next sample. Every receipt matched its stored action and amount. The final count was 114,000 successful attempts and 342,000 audit events.
 

@@ -85,6 +85,15 @@ jobs:
         env:
           AG_TEST_PG_PORT: "55432"
         run: uv run --project gateway --locked python -m pytest -q -c gateway/pyproject.toml scripts/tests
+      - name: Reconcile recorded beta windows and compare the published table
+        run: |
+          uv run --project gateway --locked python -m scripts.release_check docs/v2/beta/results --require-rate 1000 --csv "$RUNNER_TEMP/windows.csv"
+          diff -u docs/v2/beta/windows.csv "$RUNNER_TEMP/windows.csv"
+          # Keep the pre-change failure visible and verify the auditor still rejects it.
+          rc=0
+          uv run --project gateway --locked python -m scripts.release_check docs/v2/beta/before --csv "$RUNNER_TEMP/before.csv" || rc=$?
+          test "$rc" -eq 2
+          diff -u docs/v2/beta/before.csv "$RUNNER_TEMP/before.csv"
       - name: Check gateway, policy, session and quota tests on PostgreSQL and Redis
         working-directory: gateway
         run: |

@@ -148,6 +148,18 @@ def inspect(files):
     return rows
 
 
+def rate_summary(rows):
+    """Distinguish a single qualifying window from consistent repeat measurements."""
+    eligible = [r for r in rows if r["stage"] == "full" and r["seconds"] >= 60]
+    passed = sorted({r["rate"] for r in eligible if r["qualified"]})
+    repeated = []
+    for rate in passed:
+        at_rate = [r for r in eligible if r["rate"] == rate]
+        if len(at_rate) >= 2 and all(r["qualified"] for r in at_rate):
+            repeated.append(rate)
+    return passed, repeated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -168,7 +180,7 @@ def main():
             )
             writer.writeheader()
             writer.writerows(rows)
-    passed = sorted({r["rate"] for r in rows if r["qualified"]})
+    passed, repeated = rate_summary(rows)
     unsafe = [(r["recording"], r["prior"]) for r in rows if not r["safety_ok"]]
     print(
         json.dumps(
@@ -176,6 +188,7 @@ def main():
                 "windows": len(rows),
                 "safety_failures": unsafe,
                 "passing_rates_at_least_60s": passed,
+                "all_windows_passed_at_least_twice": repeated,
                 "target_30min": any(
                     r["qualified"] and r["rate"] == 5000 and r["seconds"] >= 1800
                     for r in rows

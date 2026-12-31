@@ -1,0 +1,5 @@
+recording,prior,seconds,rate,stage,drivers,api,workers,lanes,batch,wait_ms,overlap,connections,pending,timers,viewers,stream,sent,missed,late,scheduler_p99_ms,http_202,http_503,receipt_p95_ms,stored_in_window,completed_in_window,completed_per_s,drain_per_s,cutoff_backlog,peak_outbox,final_success,effects,deadlocks,unconfirmed,event_p95_ms,schedule_ok,reconciled,safety_ok,budget,qualified
+rc-idle.json,0,12,1200,full,1,4,4,48,64,0,False,512,192,True,10,latest,14400,0,0,22.47,14400,0,517.98,14159,13986,1165.5,,173,439,14400,14400,0,0,1886.0,True,True,True,False,False
+rc-idle.json,14400,12,1200,full,1,4,4,48,64,0,False,512,192,True,10,latest,14400,0,0,16.57,5981,8419,1235.0,5717,5666,472.17,,51,110,5981,5981,0,0,4306.0,True,True,True,False,False
+rc-view10.json,0,12,1200,full,1,4,4,48,64,0,False,512,192,True,10,latest,12996,1404,0,30.11,12996,0,877.82,12548,12299,1024.92,,249,361,12996,12996,0,0,3392.0,False,True,True,False,False
+rc-view10.json,12996,12,1200,full,1,4,4,48,64,0,False,512,192,True,10,latest,14400,0,0,13.44,8206,6194,646.52,7960,7925,660.42,,35,143,8202,8202,0,4,1929.0,True,False,False,False,False
