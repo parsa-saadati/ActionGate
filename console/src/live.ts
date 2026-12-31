@@ -56,6 +56,7 @@ type Item = {
   request: {
     method: string;
     target_url: string;
+    idempotency_key?: string;
     body: { amount?: number; currency?: string };
   };
   history: { status: Status; time: string }[];
@@ -197,7 +198,11 @@ function visible(data: Snapshot) {
   return adapt({ ...data, items: [...data.items, ...(data.related ?? [])] });
 }
 
-export function useGateway(playing: boolean, selected: string) {
+export function useGateway(
+  playing: boolean,
+  selected: string,
+  receipt: string,
+) {
   const focus = useRef(selected);
   focus.current = selected;
   const [older, setOlder] = useState<Snapshot>();
@@ -307,14 +312,59 @@ export function useGateway(playing: boolean, selected: string) {
     );
     return () => clearTimeout(t);
   }, [state]);
+  // Exact receipt IDs have a scoped indexed lookup. Free text remains page-local.
+  const [found, setFound] = useState<{
+    env: string;
+    id: string;
+    rows: Action[];
+    error?: boolean;
+  }>();
+  const checkReceipt =
+    !!env &&
+    !!receipt &&
+    !page?.items.some((item) => item.action_id === receipt);
+  useEffect(() => {
+    if (!env || !checkReceipt) {
+      setFound(undefined);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const snapshot = await api<Snapshot>(
+          "console?focus=" + encodeURIComponent(receipt),
+        );
+        if (!active) return;
+        if (snapshot.environment_id !== env) throw new Error("Session changed");
+        setFound({ env, id: receipt, rows: visible(snapshot) });
+      } catch {
+        if (active) setFound({ env, id: receipt, rows: [], error: true });
+      }
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [env, receipt, checkReceipt]);
+  const lookup =
+    checkReceipt && found?.id === receipt && found.env === env
+      ? found
+      : undefined;
   const live = state?.rows ?? [];
   const current = new Map(live.map((row) => [row.id, row]));
   const log = page && page !== state?.data ? visible(page) : live;
   for (const row of log) if (!current.has(row.id)) current.set(row.id, row);
+  for (const row of lookup?.rows ?? [])
+    if (!current.has(row.id)) current.set(row.id, row);
+  const logRows = log
+    .slice(0, page?.items.length)
+    .map((row) => current.get(row.id)!);
+  const match = current.get(receipt);
+  if (checkReceipt && match) logRows.unshift(match);
   return {
-    logRows: log
-      .slice(0, page?.items.length)
-      .map((row) => current.get(row.id)!),
+    logRows,
+    searching: checkReceipt && !lookup && !match,
+    lookupFailed: lookup?.error && !match,
     inspectRows: [...current.values()],
     hasOlder: !!page?.next_cursor,
     viewingHistory: !!page && page !== state?.data,

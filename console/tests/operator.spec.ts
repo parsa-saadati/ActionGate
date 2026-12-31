@@ -123,3 +123,76 @@ test("overview reads one page and older actions stay available on demand", async
   await dialog.getByRole("button", { name: "Latest actions" }).click();
   await expect(dialog).toContainText("newest");
 });
+
+test("find a receipt outside the first page, normalize Persian digits and keep the session scoped", async ({
+  page,
+}) => {
+  const id = "64afe351-be87-4498-94d4-52327cbff000";
+  const absent = "a4afe351-be87-4498-94d4-52327cbff000";
+  const item = (action_id: string, amount: number) => ({
+    action_id,
+    agent_id: "client-00013",
+    version: 3,
+    created_at: new Date().toISOString(),
+    status: "succeeded",
+    history: [],
+    attempts: [],
+    request: {
+      method: "POST",
+      target_url: "http://chaos-upstream:8000/api/refunds",
+      idempotency_key: "order-" + amount,
+      body: { amount, currency: "USD" },
+    },
+  });
+  const snapshot = {
+    role: "operator",
+    environment_id: "local",
+    expires_at: new Date(Date.now() + 3600000).toISOString(),
+    policies: [],
+    circuit: { state: "closed", failures: 0 },
+    items: [item("recent", 271)],
+    next_cursor: "more",
+  };
+  await page.route("**/v1/console**", (route) => {
+    const url = new URL(route.request().url());
+    const focus = url.searchParams.get("focus");
+    if (url.pathname.endsWith("traffic"))
+      return route.fulfill({
+        json: {
+          minutes: 1,
+          environment_id: "local",
+          pending: 0,
+          at: new Date().toISOString(),
+          buckets: Array.from({ length: 60 }, () => [0, 0, 0, 0]),
+        },
+      });
+    return route.fulfill({
+      json: {
+        ...snapshot,
+        environment_id: focus === absent ? "foreign" : "local",
+        related: focus ? [item(focus, 88)] : [],
+      },
+    });
+  });
+  await page.route("**/v1/actions/stream?mode=latest", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".feed .refundLabel")).toContainText("271");
+  await page.keyboard.press("/");
+  const search = page.getByPlaceholder("Search actions or agents");
+  await expect(search).toBeFocused();
+  await search.fill("۲۷۱");
+  const results = page.locator(".pane button.tr");
+  await expect(results).toHaveCount(1);
+  await search.fill(id);
+  await expect(results).toContainText("88");
+  await results.click();
+  await expect(page.locator(".keyRow")).toContainText("order-88");
+  await page.keyboard.press("Escape");
+  await search.fill(absent);
+  await expect(page.getByText("Lookup failed. Try again.")).toBeVisible();
+  await expect(results).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(results).toContainText("271");
+});

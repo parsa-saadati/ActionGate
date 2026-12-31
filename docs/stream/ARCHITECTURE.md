@@ -47,7 +47,8 @@ The first version held an admission slot until the slowest HTTP call in the grou
 | `AG_STREAM_HTTP_SLOTS` | 512 | Maximum simultaneous receiver calls across consumers |
 | PostgreSQL buffers | 3 GiB | Cache frequently accessed pages |
 | WAL compression | LZ4 | Compress full page images with synchronous commit and fsync enabled |
-| Receiver group delay | 5 ms | Share a file sync across up to 512 independent records |
+| WAL initialization | `wal_init_zero=off` | Skip the initial zero-fill of new WAL segments in this profile. Monitor free space during writes. |
+| Receiver group delay | 10 ms | Share a file sync across up to 512 independent records |
 
 Under sustained overload, a full waiting queue still yields a retryable 503 before admission. Quota exhaustion yields 429. Neither of these early rejections creates a receipt. A 503 can also follow an unconfirmed response from the control service. In that case or after a client disconnect a committed action may already exist. Check with the same key.
 

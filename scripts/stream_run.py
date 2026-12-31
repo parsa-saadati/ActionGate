@@ -54,6 +54,8 @@ def main():
         "delivery_groups": 192,
         "database_buffers_mb": 3072,
         "wal_compression": "lz4",
+        "wal_init_zero": "off",
+        "receiver_group_ms": 10,
     }
     need = 3 * 1024**3 + 3500 * n
     if n > 1_000_000:
@@ -177,6 +179,8 @@ def main():
         data = json.loads(out)
         if data["pulse_ms"] != args.pulse_ms:
             raise RuntimeError("Driver pace mismatch")
+        if data["durability"]["wal_init_zero"] != profile["wal_init_zero"]:
+            raise RuntimeError("WAL configuration mismatch")
         data["profile"] = profile
         data["preflight"] = {
             "host_free": free,

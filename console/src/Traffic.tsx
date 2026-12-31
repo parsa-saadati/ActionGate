@@ -4,7 +4,7 @@ import { Activity, CheckCircle2, Hourglass, TriangleAlert } from "lucide-react";
 import { api, stamp, type Action } from "./live";
 
 const series = ["Succeeded", "Rejected", "Failed", "Other"];
-const tones = ["#4fd4b4", "#ad9bfc", "#ff827d", "#e9bb62"];
+const tones = ["#078674", "#7658cb", "#d74647", "#c2720f"];
 type Totals = {
   environment_id: string;
   minutes: number;
@@ -95,11 +95,11 @@ export function Traffic({
       name: "Total actions",
       value: total.toLocaleString("en-US"),
       icon: Activity,
-      color: "#a8b7ce",
+      color: "#2462c3",
     },
     {
       name: "Success rate",
-      value: (total ? (100 * success) / total : 0).toFixed(1) + "%",
+      value: total ? ((100 * success) / total).toFixed(1) + "%" : "—",
       icon: CheckCircle2,
       color: tones[0],
     },
@@ -217,6 +217,18 @@ export function Traffic({
         </div>
       </div>
       <div className="legend">
+        <strong>
+          {t("Average requests/s")}{" "}
+          <bdi>
+            {waiting
+              ? "—"
+              : digits(
+                  (total / (60 * range)).toLocaleString("en-US", {
+                    maximumFractionDigits: 2,
+                  }),
+                )}
+          </bdi>
+        </strong>
         {series.map((s, i) => (
           <span key={s}>
             <i style={{ background: tones[i] }} />

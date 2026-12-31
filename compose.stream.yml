@@ -2,7 +2,7 @@
 # and management endpoints retain their existing policies and workflows.
 services:
   postgres:
-    command: ["postgres", "-c", "shared_buffers=3072MB", "-c", "max_wal_size=10GB", "-c", "checkpoint_timeout=10min", "-c", "wal_compression=lz4"]
+    command: ["postgres", "-c", "shared_buffers=3072MB", "-c", "max_wal_size=10GB", "-c", "checkpoint_timeout=10min", "-c", "wal_compression=lz4", "-c", "wal_init_zero=off"]
   gateway-init:
     environment:
       AG_STREAM_ENABLED: "1"

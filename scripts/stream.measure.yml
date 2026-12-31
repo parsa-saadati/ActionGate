@@ -1,6 +1,6 @@
 services:
   postgres:
-    command: ["postgres","-c","shared_buffers=3072MB","-c","track_commit_timestamp=on","-c","max_wal_size=10GB","-c","checkpoint_timeout=10min","-c","wal_compression=lz4","-c","track_wal_io_timing=on"]
+    command: ["postgres","-c","shared_buffers=3072MB","-c","track_commit_timestamp=on","-c","max_wal_size=10GB","-c","checkpoint_timeout=10min","-c","wal_compression=lz4","-c","wal_init_zero=off","-c","track_wal_io_timing=on"]
   stream-driver:
     profiles: [driver]
     # Reuse the worker image already built by this disposable Compose project.

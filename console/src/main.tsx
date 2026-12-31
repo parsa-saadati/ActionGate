@@ -1,5 +1,6 @@
 import { t, digits, detail, persian, setLanguage } from "./language";
-import { Copy, Languages, LifeBuoy, ShieldAlert } from "lucide-react";
+import { Copy, Languages, ShieldAlert } from "lucide-react";
+import { Sandbox, Workbench } from "./Sandbox";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -68,6 +69,14 @@ const icons = [
 ];
 type Page = (typeof pages)[number];
 
+function normalize(text: string) {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[۰-۹٠-٩]/g, (d) => String(d.charCodeAt(0) & 15))
+    .replace(/[٬,]/g, "");
+}
+
 function ActionLabel({ action }: { action: Action }) {
   const { amount, currency } = action.request.body;
   if (
@@ -131,6 +140,13 @@ function App() {
   const [page, setPage] = useState<Page>("Overview");
   const [now, setNow] = useState(Date.now);
 
+  const [query, setQuery] = useState("");
+  const receipt =
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(
+      normalize(query),
+    )
+      ? normalize(query)
+      : "";
   const [selected, select] = useState("");
   const [playing, setPlaying] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -147,7 +163,9 @@ function App() {
     nextPage,
     resetPage,
     loadingPage,
-  } = useGateway(playing, selected);
+    searching,
+    lookupFailed,
+  } = useGateway(playing, selected, receipt);
   const visitor = data?.role === "visitor";
   const guard = data?.policies.find(
     (p) => p.rule.name === "refund-high-value-guard",
@@ -162,7 +180,6 @@ function App() {
   const [replayKey, setReplayKey] = useState("");
   const openUntil = Date.parse(data?.circuit.open_until ?? "");
   const circuitOpen = data?.circuit.state === "open";
-  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [size, setSize] = useState(25);
   const [edited, edit] = useState("");
@@ -175,6 +192,24 @@ function App() {
   const dead = rows.filter((a) => a.letter);
 
   const overview = page === "Overview";
+  const unknown = rows.filter((a) => a.status === "outcome_unknown");
+  const fresh = visitor && rows.length === 0;
+  useEffect(() => {
+    if (!overview || selected || reset || menu) return;
+    function handle(event: KeyboardEvent) {
+      if (
+        event.key === "/" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        go("Action log");
+      }
+    }
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [overview, selected, reset, menu]);
 
   function go(p: Page) {
     resetPage();
@@ -257,6 +292,14 @@ function App() {
     } finally {
       await refresh();
       setBusy(false);
+    }
+  }
+  async function copy(value: string, message: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(message);
+    } catch {
+      notify("Select and copy the text manually.");
     }
   }
   function review(a: Action, allow: boolean) {
@@ -375,19 +418,20 @@ function App() {
     : logRows.filter(
         (a) =>
           (!filter || a.status === filter) &&
-          [
-            a.id,
-            a.agent,
-            a.method,
-            a.path,
-            labels[a.status],
-            t(labels[a.status]),
-            t(a.agent),
-            String(a.amount ?? ""),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(query.toLowerCase()),
+          normalize(
+            [
+              a.id,
+              a.request.idempotency_key ?? "",
+              a.agent_id,
+              a.agent,
+              a.method,
+              a.path,
+              labels[a.status],
+              t(labels[a.status]),
+              t(a.agent),
+              String(a.amount ?? ""),
+            ].join(" "),
+          ).includes(normalize(query)),
       );
   const reviewButtons = (a: Action) => (
     <div className="flex gap-2 decisions">
@@ -445,6 +489,8 @@ function App() {
                   <label>
                     <Search />
                     <input
+                      autoFocus
+                      aria-label={t("Search actions or agents")}
                       placeholder={t("Search actions or agents")}
                       value={query}
                       onChange={(e) => {
@@ -452,6 +498,15 @@ function App() {
                         setSize(25);
                       }}
                     />
+                    {query && (
+                      <button
+                        className="clearQuery"
+                        onClick={() => setQuery("")}
+                        aria-label={t("Clear search")}
+                      >
+                        <X />
+                      </button>
+                    )}
                   </label>
                   <select
                     aria-label={t("Status")}
@@ -470,6 +525,13 @@ function App() {
                   </select>
                 </div>
               )}
+              {!overview && (hasOlder || viewingHistory) && (
+                <p className="searchScope">
+                  {t(
+                    "Paste a full action ID to search history. Other filters apply to this page.",
+                  )}
+                </p>
+              )}
               <div className="tr head">
                 <span>{t("Time")}</span>
                 <span>{t("Action")}</span>
@@ -482,9 +544,21 @@ function App() {
                 .map((a) => (
                   <button className="tr" key={a.id} onClick={() => inspect(a)}>
                     <time>{digits(clock(a.time))}</time>
-                    <span className="route" dir="ltr">
-                      <b className={a.method}>{a.method}</b>
-                      {a.path}
+                    <span className="route" title={a.method + " " + a.path}>
+                      {a.method === "POST" &&
+                      !a.request.target_url.startsWith("https://") &&
+                      a.amount !== undefined &&
+                      a.request.body.currency ? (
+                        <span className="refundLabel">
+                          <CircleDollarSign />
+                          <ActionLabel action={a} />
+                        </span>
+                      ) : (
+                        <bdi dir="ltr">
+                          <b className={a.method}>{a.method}</b>
+                          {a.path}
+                        </bdi>
+                      )}
                       <small>
                         {digits(clock(a.time))} · {t(a.agent)}
                       </small>
@@ -497,9 +571,13 @@ function App() {
               {!(overview ? rows : matches).length && (
                 <p>
                   {t(
-                    !rows.length && visitor
-                      ? "Run a scenario to see its decisions and attempts here."
-                      : "No matching actions.",
+                    searching
+                      ? "Looking up action…"
+                      : lookupFailed
+                        ? "Lookup failed. Try again."
+                        : !rows.length && visitor
+                          ? "Run a scenario to see its decisions and attempts here."
+                          : "No matching actions.",
                   )}
                 </p>
               )}
@@ -817,6 +895,17 @@ function App() {
             <h1>{t("Overview")}</h1>
           </div>
           <div className="flex items-center gap-3">
+            {!fresh && (
+              <button
+                className="logSearch"
+                aria-label={t("Search log")}
+                onClick={() => go("Action log")}
+              >
+                <Search />
+                <span>{t("Search log")}</span>
+                <kbd>/</kbd>
+              </button>
+            )}
             {language}
             <button
               className="live"
@@ -843,37 +932,23 @@ function App() {
             </button>
           </p>
         )}
-        {!rows.length && visitor ? (
-          <section className="panel kickoff">
-            <div className="intro">
-              <div>
-                <h2>{t("Choose a first scenario")}</h2>
-                <p>
-                  {t("Use the simulator to explore a refund. No money moves.")}
-                </p>
-              </div>
-              <button className="link" onClick={() => go("Chaos Lab")}>
-                {t("See all scenarios")}
-                <ArrowRight />
-              </button>
-            </div>
-            <div className="choices">
-              {(
-                [
-                  ["high_refund", "Review a refund", ShieldCheck],
-                  ["lost_response", "Recover a reply", LifeBuoy],
-                  ["unavailable", "Test a failure", ShieldAlert],
-                ] as const
-              ).map(([id, name, Icon]) => (
-                <button key={id} disabled={busy} onClick={() => run(id)}>
-                  <Icon />
-                  <strong>{t(name)}</strong>
-                  <small>{t(descriptions[id])}</small>
-                  <ArrowUpRight />
-                </button>
-              ))}
-            </div>
-          </section>
+        {unknown.length > 0 && (
+          <button className="attention" onClick={() => inspect(unknown[0])}>
+            <ShieldAlert />
+            {t("Unknown outcomes")} ({digits(unknown.length)}){" "}
+            <span>
+              {t("Verify the result at the destination. Replay is blocked.")}
+            </span>
+            <ChevronRight />
+          </button>
+        )}
+        {fresh ? (
+          <Sandbox
+            run={run}
+            all={() => go("Chaos Lab")}
+            busy={busy}
+            threshold={threshold}
+          />
         ) : (
           <Traffic
             rows={rows}
@@ -882,7 +957,13 @@ function App() {
             playing={playing}
           />
         )}
-        {renderPanel("Overview")}
+        <Workbench
+          limit={threshold}
+          circuit={data.circuit.state}
+          pending={pending.length}
+          open={go}
+        />
+        {!fresh && renderPanel("Overview")}
       </main>
       <Dialog.Root
         open={!overview || !!active || reset}
@@ -975,21 +1056,41 @@ function App() {
                 <button
                   className="copyId mono"
                   title={t("Copy ID")}
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(active.id);
-                    notify("ID copied");
-                  }}
+                  onClick={() => copy(active.id, "ID copied")}
                 >
                   <Copy />
                   <bdi>{active.id}</bdi>
                 </button>
                 <div className="details">
                   <Badge status={active.status} />
+                  {active.method === "POST" &&
+                    !active.request.target_url.startsWith("https://") &&
+                    active.amount !== undefined &&
+                    active.request.body.currency && (
+                      <strong className="reviewAmount">
+                        <ActionLabel action={active} />
+                      </strong>
+                    )}
                   <b dir="ltr">
                     {active.method} {active.path}
                   </b>
                   <span>{t(active.agent)}</span>
                 </div>
+                {active.request.idempotency_key && (
+                  <div className="keyRow">
+                    <span>{t("Idempotency key")}</span>
+                    <button
+                      className="copyId mono"
+                      aria-label={t("Copy operation key")}
+                      onClick={() =>
+                        copy(active.request.idempotency_key!, "Key copied")
+                      }
+                    >
+                      <bdi>{active.request.idempotency_key}</bdi>
+                      <Copy />
+                    </button>
+                  </div>
+                )}
                 {active.attempts.length > 0 && (
                   <small>
                     {t("Attempts")} · {digits(active.attempts.length)}　

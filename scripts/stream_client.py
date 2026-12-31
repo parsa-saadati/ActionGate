@@ -157,6 +157,7 @@ async def run(rate, seconds, connections):
     }
     if set(durability.values()) != {"on"}:
         raise RuntimeError("Durability or commit timestamps disabled")
+    durability["wal_init_zero"] = await db.fetchval("SHOW wal_init_zero")
     if await db.fetchval(
         "SELECT EXISTS(SELECT FROM stream_actions) OR EXISTS(SELECT FROM action_requests)"
     ):

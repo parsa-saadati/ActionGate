@@ -124,3 +124,15 @@ def test_all_accepted_but_late_traffic_is_not_sustained():
     assert r["written_late"] == 11 and sum(r["writes_per_second"]) == 8_999_989
     assert checks["reconciled"] and checks["all_accepted"]
     assert not checks["schedule"] and not checks["sustained_5000"]
+
+
+def test_saturation_of_a_paced_client_is_still_a_failure():
+    # Filename denotes the attempted qualification. All issued requests
+    # succeeded, but the client exhausted the available sockets.
+    r = load("stream-qualified")
+    checks = evaluate(r)
+    assert checks == r["checks"] and r["pulse_ms"] == 20
+    assert r["http"] == {"202": 8_979_287}
+    assert r["missed"] == 20_713 and r["writes_per_second"][930] == 0
+    assert not checks["schedule"] and not checks["sustained_5000"]
+    assert checks["reconciled"]

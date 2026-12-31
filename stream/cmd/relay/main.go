@@ -298,7 +298,7 @@ func main() {
 	go r.collect(context.Background())
 	u, _ := url.Parse(control)
 	proxy := httputil.NewSingleHostReverseProxy(u)
-	server := &http.Server{Addr: ":8000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32768, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+	server := &http.Server{Addr: ":8000", ReadHeaderTimeout: 15 * time.Second, ReadTimeout: 20 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32768, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if strings.HasPrefix(q.URL.Path, "/_stream") {
 			http.NotFound(w, q)
 			return
