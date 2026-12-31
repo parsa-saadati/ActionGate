@@ -74,6 +74,10 @@ jobs:
         run: |
           uv run --project gateway --locked python -m scripts.stream_run --rate 160 --seconds 60 --connections 256 --out "$RUNNER_TEMP/stream.json"
           uv run --project gateway --locked python -m scripts.stream_check "$RUNNER_TEMP/stream.json"
+      - name: Exercise the fixed twenty-millisecond schedule with four independent clients
+        run: |
+          uv run --project gateway --locked python -m scripts.stream_run --rate 200 --seconds 60 --pulse-ms 20 --connections 256 --out "$RUNNER_TEMP/pulse.json"
+          uv run --project gateway --locked python -m scripts.stream_check "$RUNNER_TEMP/pulse.json"
 
   stack:
     runs-on: ubuntu-latest

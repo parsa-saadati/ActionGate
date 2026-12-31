@@ -102,3 +102,25 @@ def test_minutes_distinguish_uncommitted_traffic_from_committed_backlog():
     assert min(row["min_writes_per_s"] for row in rows) == min(r["writes_per_second"])
     assert max(row["peak_unpublished"] for row in rows) == 7760
     assert not evaluate(r)["sustained_5000"]
+
+
+def test_pulses_use_the_same_clock_for_the_entire_window():
+    from scripts.load_driver import pulse_position
+
+    positions = [pulse_position(i, 1250, 20) for i in range(1250)]
+    assert positions == [i / 50 for i in range(50) for _ in range(25)]
+    assert pulse_position(1250 * 1800 - 1, 1250, 20) == 1799.98
+    assert pulse_position(1250 * 1800, 1250, 20) == 1800
+    assert pulse_position(1, 1250, 0) == 0.0008
+    with pytest.raises(ValueError):
+        pulse_position(1, 1234, 20)
+
+
+def test_all_accepted_but_late_traffic_is_not_sustained():
+    r = load("stream-final")
+    checks = evaluate(r)
+    assert checks == r["checks"]
+    assert r["http"] == {"202": 9_000_000}
+    assert r["written_late"] == 11 and sum(r["writes_per_second"]) == 8_999_989
+    assert checks["reconciled"] and checks["all_accepted"]
+    assert not checks["schedule"] and not checks["sustained_5000"]

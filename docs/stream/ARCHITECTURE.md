@@ -49,7 +49,7 @@ The first version held an admission slot until the slowest HTTP call in the grou
 | WAL compression | LZ4 | Compress full page images with synchronous commit and fsync enabled |
 | Receiver group delay | 5 ms | Share a file sync across up to 512 independent records |
 
-Under sustained overload, a full waiting queue still yields a retryable 503. Quota exhaustion yields 429. Neither error creates a receipt. A client disconnect after submitting a valid request can still leave a committed action. Ask with the same key.
+Under sustained overload, a full waiting queue still yields a retryable 503 before admission. Quota exhaustion yields 429. Neither of these early rejections creates a receipt. A 503 can also follow an unconfirmed response from the control service. In that case or after a client disconnect a committed action may already exist. Check with the same key.
 
 The delivery worker uses a fixed internal endpoint, prevents transparent POST replay, and refuses to start a delayed call after its local age limit. It may retry an unconfirmed **result transaction** with the same token and outcomes. Lease removal, outcome writes and event publication records use one SQL statement. An expired lease is consumed by a maintenance sweep. Whichever transaction commits first prevents the other from replacing the result. Unverified responses stay unknown. Recovery of a classic approved action uses the original policy, with cached-only queries when the destination permits them.
 

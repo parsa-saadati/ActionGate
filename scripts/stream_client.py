@@ -191,6 +191,7 @@ async def run(rate, seconds, connections):
             stats = await lookup(client, "stats")
             info.update(
                 rate=rate,
+                pulse_ms=int(os.getenv("AG_DRIVER_PULSE_MS", "0")),
                 seconds=seconds,
                 connections=connections,
                 samples=samples,

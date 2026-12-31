@@ -88,6 +88,8 @@ def summary(r):
     return {
         "rate": r["rate"],
         "seconds": r["seconds"],
+        "pulse_ms": r.get("pulse_ms", 0),
+        "connections": r["connections"],
         "http": r["http"],
         "missed": r["missed"],
         "late": r["written_late"],

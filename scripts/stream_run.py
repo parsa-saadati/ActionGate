@@ -19,6 +19,13 @@ def main():
     p.add_argument("--rate", type=int, default=5000)
     p.add_argument("--seconds", type=int, default=60)
     p.add_argument("--connections", type=int, default=24576)
+    p.add_argument(
+        "--pulse-ms",
+        type=int,
+        default=0,
+        choices=(0, 20),
+        help="Release one independently signed request per slot (0), or equal 20 ms groups",
+    )
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path)
     mode.add_argument("--smoke", action="store_true")
@@ -31,6 +38,7 @@ def main():
         and 128 <= args.connections <= 24576
         and not args.connections % 4
         and not args.rate % 4
+        and not (args.rate * args.pulse_ms) % 4000
         and n <= 9_000_000
     ):
         p.error("Use a new output path and a supported local workload")
@@ -57,6 +65,7 @@ def main():
             or pre.get("profile") != profile
             or pre["rate"] != args.rate
             or pre["connections"] != args.connections
+            or pre.get("pulse_ms", 0) != args.pulse_ms
         ):
             p.error("A matching passing short run is required")
         need = max(
@@ -95,6 +104,7 @@ def main():
         env[name] = "0"
     env.update(
         AG_INITIAL_RPM=str(args.rate * 72),
+        AG_DRIVER_PULSE_MS=str(args.pulse_ms),
         AG_STREAM_PENDING=str(profile["pending"]),
         AG_STREAM_WAIT_MS=str(profile["batch_wait_ms"]),
         AG_STREAM_HTTP_SLOTS=str(profile["http_slots"]),
@@ -165,6 +175,8 @@ def main():
             capture=True,
         )
         data = json.loads(out)
+        if data["pulse_ms"] != args.pulse_ms:
+            raise RuntimeError("Driver pace mismatch")
         data["profile"] = profile
         data["preflight"] = {
             "host_free": free,

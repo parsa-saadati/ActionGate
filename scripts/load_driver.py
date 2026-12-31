@@ -40,6 +40,16 @@ class Histogram:
         return result
 
 
+def pulse_position(index, rate, pulse_ms):
+    """Seconds from start for one sender. Every pulse has the same integer size."""
+    if not pulse_ms:
+        return index / rate
+    size, remainder = divmod(rate * pulse_ms, 1000)
+    if size < 1 or remainder or 1000 % pulse_ms:
+        raise ValueError("Use complete pulses and an integer request count per sender")
+    return (index // size) * pulse_ms / 1000
+
+
 async def drive(
     rate,
     seconds,
@@ -56,6 +66,8 @@ async def drive(
     if not probe_port and os.getenv("AG_DRIVER_STREAM") == "1":
         target = ("relay", 8000)
         agent = "10000000-0000-4000-8000-000000000013"
+    pulse_ms = int(os.getenv("AG_DRIVER_PULSE_MS", "0")) if agent != AGENT else 0
+    pulse_position(0, rate, pulse_ms)
     idle = deque()
     for i in range(0, connections, 100):
         idle.extend(
@@ -115,13 +127,24 @@ async def drive(
         pipe, slot, stride = partition
         pipe.send("ready")
         start = pipe.recv()
-        shift = slot / (rate * stride)
+        shift = 0 if pulse_ms else slot / (rate * stride)
     observer = asyncio.create_task(observe(start)) if observe else None
     i = 0
     while i < total:
-        due = min(total, int((clock() - start - shift) * rate) + 1)
+        if pulse_ms:
+            # Boundaries are fixed to the original start. Slow pulses never
+            # reset the schedule, extend the window or suppress a missed slot.
+            planned = start + pulse_position(i, rate, pulse_ms)
+            delay = planned - clock()
+            if delay > 0:
+                await asyncio.sleep(delay)
+                continue
+            due = min(total, i + rate * pulse_ms // 1000)
+        else:
+            due = min(total, int((clock() - start - shift) * rate) + 1)
         while i < due:
-            planned = start + i / rate + shift
+            if not pulse_ms:
+                planned = start + i / rate + shift
             amount = 1 + (i * stride + slot) % 100
             i += 1
             if not idle:
@@ -148,7 +171,7 @@ async def drive(
             )
             pending.add(task)
             task.add_done_callback(pending.discard)
-        delay = start + i / rate + shift - clock()
+        delay = start + pulse_position(i, rate, pulse_ms) + shift - clock()
         await asyncio.sleep(0 if i >= total - rate * 0.002 else max(0, delay))
     if pending:
         await asyncio.gather(*pending)
