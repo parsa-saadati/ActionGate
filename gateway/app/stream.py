@@ -130,7 +130,11 @@ async def admit_group(request, db, entries):
     from app.main import identify
 
     state = request.app.state
-    agent, rpm = await identify(db, entries[0].request, lock=True)
+    try:
+        agent, rpm = await identify(db, entries[0].request, lock=True)
+    except PermissionError as exc:
+        # An inactive agent is a definitive authorization failure, not overload.
+        return {"items": [failure(exc) for _ in entries]}
     checked = await validate_batch(entries, agent, rpm, state.redis)
     engine = await rules(db, agent.environment_id)
     results = [None] * len(entries)

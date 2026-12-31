@@ -151,6 +151,8 @@ def smoke(compose, env):
         until(lambda: get(lost).json(), lambda r: r["status"] == "outcome_unknown")
         compose("start", "stream-receiver")
         compose("restart", "relay")
+        # Docker may reassign the ephemeral host port when the relay restarts.
+        api.base_url = addr("relay")
 
         def health():
             try:
@@ -165,7 +167,7 @@ def smoke(compose, env):
         # Suspend the agent through the same persistent control plane.
         sql(f"UPDATE agents SET is_active=false WHERE id='{AGENT}'")
         blocked = submit("disabled")
-        assert blocked.status_code in (401, 503)
+        check(blocked, 401)
         sql(f"UPDATE agents SET is_active=true,max_rpm=1 WHERE id='{AGENT}'")
         quota = submit("quota")
         check(quota, 429)
