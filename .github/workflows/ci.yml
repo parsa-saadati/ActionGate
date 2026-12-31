@@ -59,6 +59,18 @@ jobs:
         working-directory: .
         run: docker compose down
 
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.13.7
+      - name: Build relay and receiver, verify approvals, failure and restart
+        run: uv run --project gateway --locked python -m scripts.stream_run --smoke
+
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 15
