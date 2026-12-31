@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -45,7 +46,15 @@ type group struct {
 	Items []item
 	Token string
 }
+type job struct {
+	token  string
+	claims []item
+	start  time.Time
+}
 type relay struct {
+	deliveries       chan job
+	queuedBytes      atomic.Int64
+	batchWait        time.Duration
 	token, secret    string
 	client, provider *http.Client
 	queue            chan entry
@@ -112,7 +121,12 @@ func (r *relay) refund(it item, start time.Time) [4]any {
 }
 
 func (r *relay) batch(entries []entry) {
-	defer func() { <-r.workers }()
+	defer func() {
+		for _, e := range entries {
+			r.queuedBytes.Add(-int64(len(e.packet[3])))
+		}
+		<-r.workers
+	}()
 	start := time.Now()
 	packets := make([][4]string, len(entries))
 	for i, e := range entries {
@@ -137,6 +151,13 @@ func (r *relay) batch(entries []entry) {
 	if grant.Token == "" || len(claims) == 0 {
 		return
 	}
+	// Once the lease has committed, a slow receiver must not occupy an
+	// admission lane. The bounded queue preserves backpressure on a real outage.
+	r.deliveries <- job{grant.Token, claims, start}
+}
+
+func (r *relay) deliver(j job) {
+	claims, start := j.claims, j.start
 	answers := make([][4]any, len(claims))
 	var wg sync.WaitGroup
 	for i, it := range claims {
@@ -144,16 +165,16 @@ func (r *relay) batch(entries []entry) {
 		go func() { defer wg.Done(); answers[i] = r.refund(it, start) }()
 	}
 	wg.Wait()
-	payload := map[string]any{"token": grant.Token, "items": answers}
+	payload := map[string]any{"token": j.token, "items": answers}
 	for try := 0; try < 4; try++ {
 		var ack struct{ Saved int }
-		err = r.rpc("finish", payload, &ack)
+		err := r.rpc("finish", payload, &ack)
 		if err == nil {
 			return
 		}
 		time.Sleep(time.Duration(50<<try) * time.Millisecond)
 	}
-	log.Printf("result group unconfirmed: %v", err)
+	log.Print("result group unconfirmed after retry budget")
 }
 func (r *relay) collect(ctx context.Context) {
 	for {
@@ -165,7 +186,7 @@ func (r *relay) collect(ctx context.Context) {
 		}
 		es := make([]entry, 1, maxBatch)
 		es[0] = first
-		timer := time.NewTimer(12 * time.Millisecond)
+		timer := time.NewTimer(r.batchWait)
 	gather:
 		for len(es) < maxBatch {
 			select {
@@ -223,10 +244,17 @@ func (r *relay) handle(w http.ResponseWriter, q *http.Request) {
 		respond(w, item{Code: 422, Error: "invalid_request"})
 		return
 	}
+	size := int64(len(b))
+	if r.queuedBytes.Add(size) > 96<<20 {
+		r.queuedBytes.Add(-size)
+		respond(w, item{Code: 503, Error: "unavailable", Retry: 1})
+		return
+	}
 	e := entry{[4]string{q.Header.Get("X-Timestamp"), q.Header.Get("X-Signature-256"), q.Header.Get("Idempotency-Key"), string(b)}, make(chan item, 1)}
 	select {
 	case r.queue <- e:
 	default:
+		r.queuedBytes.Add(-size)
 		respond(w, item{Code: 503, Error: "unavailable", Retry: 1})
 		return
 	}
@@ -236,15 +264,41 @@ func (r *relay) handle(w http.ResponseWriter, q *http.Request) {
 	case <-q.Context().Done():
 	}
 }
+func option(name string, fallback, limit int) int {
+	value := os.Getenv(name)
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 || n > limit {
+		log.Fatalf("invalid %s", name)
+	}
+	return n
+}
 func main() {
-	r := &relay{token: os.Getenv("AG_STREAM_TOKEN"), secret: os.Getenv("STREAM_RECEIVER_TOKEN"), client: transport(96), provider: transport(384), queue: make(chan entry, 4096), workers: make(chan struct{}, 48), slots: make(chan struct{}, 384)}
+	calls := option("AG_STREAM_HTTP_SLOTS", 512, 2048)
+	r := &relay{
+		token: os.Getenv("AG_STREAM_TOKEN"), secret: os.Getenv("STREAM_RECEIVER_TOKEN"),
+		client: transport(48), provider: transport(calls),
+		queue:   make(chan entry, option("AG_STREAM_PENDING", 24576, 32768)),
+		workers: make(chan struct{}, 20), slots: make(chan struct{}, calls),
+		deliveries: make(chan job, option("AG_STREAM_GROUPS", 192, 256)),
+		batchWait:  time.Duration(option("AG_STREAM_WAIT_MS", 22, 50)) * time.Millisecond,
+	}
+	for range 16 {
+		go func() {
+			for j := range r.deliveries {
+				r.deliver(j)
+			}
+		}()
+	}
 	if len(r.secret) < 32 || len(r.token) < 32 || r.secret == r.token {
 		log.Fatal("two independent service credentials required")
 	}
 	go r.collect(context.Background())
 	u, _ := url.Parse(control)
 	proxy := httputil.NewSingleHostReverseProxy(u)
-	server := &http.Server{Addr: ":8000", ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32768, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+	server := &http.Server{Addr: ":8000", ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32768, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if strings.HasPrefix(q.URL.Path, "/_stream") {
 			http.NotFound(w, q)
 			return

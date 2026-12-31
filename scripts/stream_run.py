@@ -18,7 +18,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--rate", type=int, default=5000)
     p.add_argument("--seconds", type=int, default=60)
-    p.add_argument("--connections", type=int, default=8192)
+    p.add_argument("--connections", type=int, default=24576)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path)
     mode.add_argument("--smoke", action="store_true")
@@ -28,12 +28,25 @@ def main():
     if (args.out and args.out.exists()) or not (
         4 <= args.rate <= 6000
         and 5 <= args.seconds <= 1800
-        and 128 <= args.connections <= 8192
+        and 128 <= args.connections <= 24576
         and not args.connections % 4
         and not args.rate % 4
         and n <= 9_000_000
     ):
         p.error("Use a new output path and a supported local workload")
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+    profile = {
+        "name": "split-delivery",
+        "admission_groups": 20,
+        "delivery_workers": 16,
+        "pending": 24576,
+        "batch_wait_ms": 22,
+        "http_slots": 512,
+        "delivery_groups": 192,
+        "database_buffers_mb": 3072,
+        "wal_compression": "lz4",
+    }
     need = 3 * 1024**3 + 3500 * n
     if n > 1_000_000:
         if not args.preflight:
@@ -41,6 +54,7 @@ def main():
         pre = json.loads(args.preflight.read_text(encoding="utf-8"))
         if (
             not evaluate(pre)["short_gate"]
+            or pre.get("profile") != profile
             or pre["rate"] != args.rate
             or pre["connections"] != args.connections
         ):
@@ -81,6 +95,10 @@ def main():
         env[name] = "0"
     env.update(
         AG_INITIAL_RPM=str(args.rate * 72),
+        AG_STREAM_PENDING=str(profile["pending"]),
+        AG_STREAM_WAIT_MS=str(profile["batch_wait_ms"]),
+        AG_STREAM_HTTP_SLOTS=str(profile["http_slots"]),
+        AG_STREAM_GROUPS=str(profile["delivery_groups"]),
         AG_WEBHOOK_URL="",
         POSTGRES_USER="actiongate",
         POSTGRES_DB="actiongate",
@@ -137,7 +155,7 @@ def main():
             "/tmp",
             "-e",
             "STREAM_RECEIVER_TOKEN",
-            "gateway",
+            "stream-driver",
             "python",
             "-m",
             "scripts.stream_client",
@@ -147,6 +165,7 @@ def main():
             capture=True,
         )
         data = json.loads(out)
+        data["profile"] = profile
         data["preflight"] = {
             "host_free": free,
             "docker_free": docker_free,

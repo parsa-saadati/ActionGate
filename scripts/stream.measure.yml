@@ -1,9 +1,19 @@
 services:
   postgres:
-    command: ["postgres","-c","shared_buffers=1536MB","-c","track_commit_timestamp=on","-c","max_wal_size=3GB","-c","checkpoint_timeout=15min","-c","track_wal_io_timing=on"]
-  gateway:
+    command: ["postgres","-c","shared_buffers=3072MB","-c","track_commit_timestamp=on","-c","max_wal_size=10GB","-c","checkpoint_timeout=10min","-c","wal_compression=lz4","-c","track_wal_io_timing=on"]
+  stream-driver:
+    profiles: [driver]
+    # Reuse the worker image already built by this disposable Compose project.
+    image: ${COMPOSE_PROJECT_NAME}-worker:latest
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - ./scripts:/app/scripts:ro
     environment:
-      # Only the ephemeral client receives the receiver credential via compose run.
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AG_STREAM_SECRET: ${AG_STREAM_SECRET}
       AG_DRIVER_STREAM: "1"

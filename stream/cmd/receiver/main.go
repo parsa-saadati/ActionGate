@@ -119,7 +119,7 @@ func (s *store) commit(batch []work) {
 func (s *store) writer() {
 	for first := range s.queue {
 		batch := []work{first}
-		timer := time.NewTimer(time.Millisecond)
+		timer := time.NewTimer(5 * time.Millisecond)
 	gather:
 		for len(batch) < 512 {
 			select {

@@ -70,6 +70,10 @@ jobs:
       - run: python -m pip install uv==0.13.7
       - name: Build relay and receiver, verify approvals, failure and restart
         run: uv run --project gateway --locked python -m scripts.stream_run --smoke
+      - name: Verify the private driver and independent effect audit at low load
+        run: |
+          uv run --project gateway --locked python -m scripts.stream_run --rate 160 --seconds 60 --connections 256 --out "$RUNNER_TEMP/stream.json"
+          uv run --project gateway --locked python -m scripts.stream_check "$RUNNER_TEMP/stream.json"
 
   stack:
     runs-on: ubuntu-latest
